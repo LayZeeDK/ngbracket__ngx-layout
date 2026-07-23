@@ -6,7 +6,12 @@
  * found in the LICENSE file at https://angular.io/license
  */
 import { CommonModule, isPlatformServer } from '@angular/common';
-import { Component, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  PLATFORM_ID,
+  ChangeDetectionStrategy,
+  Type,
+} from '@angular/core';
 import {
   ComponentFixture,
   fakeAsync,
@@ -23,18 +28,27 @@ import {
 } from '@ngbracket/ngx-layout/core';
 import { ClassDirective } from '@ngbracket/ngx-layout/extended';
 
-import {
-  expectNativeEl,
-  makeCreateTestComponent,
-  queryFor,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
+import { By } from '@angular/platform-browser';
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('class directive', () => {
   let fixture: ComponentFixture<any>;
   let mediaController: MockMatchMedia;
   let platformId: Object;
   let createTestComponent = (template: string) => {
-    fixture = makeCreateTestComponent(() => TestClassComponent)(template);
+    fixture = overrideTestComponent(TestClassComponent, template);
 
     inject(
       [MatchMedia, PLATFORM_ID],
@@ -44,6 +58,14 @@ describe('class directive', () => {
       },
     )();
   };
+
+  function expectFirstElementClass(className: string, expected = true): void {
+    fixture.detectChanges();
+    const element = fixture.debugElement.children[0]
+      .nativeElement as HTMLElement;
+
+    expect(element.classList.contains(className)).toBe(expected);
+  }
 
   beforeEach(() => {
     // Configure testbed to prepare services
@@ -65,53 +87,53 @@ describe('class directive', () => {
     it(`should apply '${selector}' with '${mq}' media query`, () => {
       createTestComponent(`<div ngClass.${mq}="${selector}"></div>`);
       mediaController.activate(mq);
-      expectNativeEl(fixture).toHaveCssClass(selector);
+      expectFirstElementClass(selector);
     });
   });
 
   it('should merge `ngClass` values with any `class` values', () => {
     createTestComponent(`<div class="class0" ngClass="class1 class2"></div>`);
 
-    expectNativeEl(fixture).toHaveCssClass('class0');
-    expectNativeEl(fixture).toHaveCssClass('class1');
-    expectNativeEl(fixture).toHaveCssClass('class2');
+    expectFirstElementClass('class0');
+    expectFirstElementClass('class1');
+    expectFirstElementClass('class2');
   });
 
   it('should override base `class` values with responsive ngClass string', () => {
     createTestComponent(`<div class="class0" ngClass.xs="what class2"></div>`);
 
-    expectNativeEl(fixture).toHaveCssClass('class0');
-    expectNativeEl(fixture).not.toHaveCssClass('what');
-    expectNativeEl(fixture).not.toHaveCssClass('class2');
+    expectFirstElementClass('class0');
+    expectFirstElementClass('what', false);
+    expectFirstElementClass('class2', false);
 
     // the CSS classes listed in the string (space delimited) are added,
     // See https://angular.io/api/common/NgClass
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveCssClass('class0');
-    expectNativeEl(fixture).toHaveCssClass('what');
-    expectNativeEl(fixture).toHaveCssClass('class2');
+    expectFirstElementClass('class0');
+    expectFirstElementClass('what');
+    expectFirstElementClass('class2');
 
     mediaController.activate('lg');
-    expectNativeEl(fixture).toHaveCssClass('class0');
-    expectNativeEl(fixture).not.toHaveCssClass('what');
-    expectNativeEl(fixture).not.toHaveCssClass('class2');
+    expectFirstElementClass('class0');
+    expectFirstElementClass('what', false);
+    expectFirstElementClass('class2', false);
   });
 
   it('should use responsive ngClass string and remove without fallback', () => {
     createTestComponent(`<div [ngClass.xs]="'what class2'"></div>`);
 
-    expectNativeEl(fixture).not.toHaveCssClass('what');
-    expectNativeEl(fixture).not.toHaveCssClass('class2');
+    expectFirstElementClass('what', false);
+    expectFirstElementClass('class2', false);
 
     // the CSS classes listed in the string (space delimited) are added,
     // See https://angular.io/api/common/NgClass
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveCssClass('what');
-    expectNativeEl(fixture).toHaveCssClass('class2');
+    expectFirstElementClass('what');
+    expectFirstElementClass('class2');
 
     mediaController.activate('lg');
-    expectNativeEl(fixture).not.toHaveCssClass('what');
-    expectNativeEl(fixture).not.toHaveCssClass('class2');
+    expectFirstElementClass('what', false);
+    expectFirstElementClass('class2', false);
   });
 
   it('should override base `class` values with responsive ngClass map', () => {
@@ -119,21 +141,21 @@ describe('class directive', () => {
         <div class="class0" [ngClass.xs]="{'what':true, 'class2':true, 'class0':false}"></div>
       `);
 
-    expectNativeEl(fixture).toHaveCssClass('class0');
-    expectNativeEl(fixture).not.toHaveCssClass('what');
-    expectNativeEl(fixture).not.toHaveCssClass('class2');
+    expectFirstElementClass('class0');
+    expectFirstElementClass('what', false);
+    expectFirstElementClass('class2', false);
 
     // Object keys are CSS classes that get added when the expression given in
     // the value evaluates to a truthy value, otherwise they are removed.
     mediaController.activate('xs');
-    expectNativeEl(fixture).not.toHaveCssClass('class0');
-    expectNativeEl(fixture).toHaveCssClass('what');
-    expectNativeEl(fixture).toHaveCssClass('class2');
+    expectFirstElementClass('class0', false);
+    expectFirstElementClass('what');
+    expectFirstElementClass('class2');
 
     mediaController.activate('lg');
-    expectNativeEl(fixture).toHaveCssClass('class0');
-    expectNativeEl(fixture).not.toHaveCssClass('what');
-    expectNativeEl(fixture).not.toHaveCssClass('class2');
+    expectFirstElementClass('class0');
+    expectFirstElementClass('what', false);
+    expectFirstElementClass('class2', false);
   });
 
   it('should keep the raw existing `class` with responsive updates', () => {
@@ -142,18 +164,18 @@ describe('class directive', () => {
         </div>
     `);
 
-    expectNativeEl(fixture).toHaveCssClass('existing-class');
-    expectNativeEl(fixture).toHaveCssClass('class1');
+    expectFirstElementClass('existing-class');
+    expectFirstElementClass('class1');
 
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveCssClass('xs-class');
-    expectNativeEl(fixture).toHaveCssClass('existing-class');
-    expectNativeEl(fixture).not.toHaveCssClass('class1');
+    expectFirstElementClass('xs-class');
+    expectFirstElementClass('existing-class');
+    expectFirstElementClass('class1', false);
 
     mediaController.activate('lg');
-    expectNativeEl(fixture).not.toHaveCssClass('xs-class');
-    expectNativeEl(fixture).toHaveCssClass('existing-class');
-    expectNativeEl(fixture).toHaveCssClass('class1');
+    expectFirstElementClass('xs-class', false);
+    expectFirstElementClass('existing-class');
+    expectFirstElementClass('class1');
   });
 
   it('should keep allow removal of class selector', () => {
@@ -164,14 +186,14 @@ describe('class directive', () => {
       </div>
     `);
 
-    expectNativeEl(fixture).toHaveCssClass('existing-class');
+    expectFirstElementClass('existing-class');
     mediaController.activate('xs');
-    expectNativeEl(fixture).not.toHaveCssClass('existing-class');
-    expectNativeEl(fixture).toHaveCssClass('xs-class');
+    expectFirstElementClass('existing-class', false);
+    expectFirstElementClass('xs-class');
 
     mediaController.activate('lg');
-    expectNativeEl(fixture).not.toHaveCssClass('xs-class');
-    expectNativeEl(fixture).toHaveCssClass('existing-class');
+    expectFirstElementClass('xs-class', false);
+    expectFirstElementClass('existing-class');
   });
 
   it('should keep existing ngClass selector', () => {
@@ -183,18 +205,18 @@ describe('class directive', () => {
         </div>
       `);
 
-    expectNativeEl(fixture).toHaveCssClass('always');
-    expectNativeEl(fixture).toHaveCssClass('existing-class');
+    expectFirstElementClass('always');
+    expectFirstElementClass('existing-class');
 
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveCssClass('always');
-    expectNativeEl(fixture).toHaveCssClass('existing-class');
-    expectNativeEl(fixture).toHaveCssClass('xs-class');
+    expectFirstElementClass('always');
+    expectFirstElementClass('existing-class');
+    expectFirstElementClass('xs-class');
 
     mediaController.activate('lg');
-    expectNativeEl(fixture).toHaveCssClass('always');
-    expectNativeEl(fixture).toHaveCssClass('existing-class');
-    expectNativeEl(fixture).not.toHaveCssClass('xs-class');
+    expectFirstElementClass('always');
+    expectFirstElementClass('existing-class');
+    expectFirstElementClass('xs-class', false);
   });
 
   it('should support more than one responsive breakpoint on one element', () => {
@@ -202,11 +224,11 @@ describe('class directive', () => {
       `<div ngClass.xs="xs-class" ngClass.md="mat-class"></div>`,
     );
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveCssClass('xs-class');
-    expectNativeEl(fixture).not.toHaveCssClass('mat-class');
+    expectFirstElementClass('xs-class');
+    expectFirstElementClass('mat-class', false);
     mediaController.activate('md');
-    expectNativeEl(fixture).not.toHaveCssClass('xs-class');
-    expectNativeEl(fixture).toHaveCssClass('mat-class');
+    expectFirstElementClass('xs-class', false);
+    expectFirstElementClass('mat-class');
   });
 
   it('should support more than one responsive breakpoint on one element with undefined', () => {
@@ -214,7 +236,7 @@ describe('class directive', () => {
       `<div ngClass.lt-lg="mat-class" [ngClass.md]="undefined"></div>`,
     );
     mediaController.activate('md', true);
-    expectNativeEl(fixture).toHaveCssClass('mat-class');
+    expectFirstElementClass('mat-class');
   });
 
   it('should work with ngClass object notation', () => {
@@ -223,62 +245,41 @@ describe('class directive', () => {
            [ngClass.xs]="{'x1': hasX1, 'x2': hasX2}">
       </div>
     `);
-    expectNativeEl(fixture, {
+    Object.assign(fixture.componentInstance, {
       hasX1: true,
       hasX2: true,
       hasX3: true,
-    }).toHaveCssClass('x1');
-    expectNativeEl(fixture, {
-      hasX1: true,
-      hasX2: true,
-      hasX3: true,
-    }).not.toHaveCssClass('x2');
-    expectNativeEl(fixture, {
-      hasX1: true,
-      hasX2: true,
-      hasX3: true,
-    }).toHaveCssClass('x3');
+    });
+    expectFirstElementClass('x1');
+    expectFirstElementClass('x2', false);
+    expectFirstElementClass('x3');
 
     mediaController.activate('X');
-    expectNativeEl(fixture, {
+    Object.assign(fixture.componentInstance, {
       hasX1: true,
       hasX2: false,
       hasX3: false,
-    }).toHaveCssClass('x1');
-    expectNativeEl(fixture, {
-      hasX1: true,
-      hasX2: false,
-      hasX3: false,
-    }).not.toHaveCssClass('x2');
-    expectNativeEl(fixture, {
-      hasX1: true,
-      hasX2: false,
-      hasX3: false,
-    }).not.toHaveCssClass('x3');
+    });
+    expectFirstElementClass('x1');
+    expectFirstElementClass('x2', false);
+    expectFirstElementClass('x3', false);
 
     mediaController.activate('md');
-    expectNativeEl(fixture, {
+    Object.assign(fixture.componentInstance, {
       hasX1: true,
       hasX2: false,
       hasX3: true,
-    }).toHaveCssClass('x1');
-    expectNativeEl(fixture, {
-      hasX1: true,
-      hasX2: false,
-      hasX3: true,
-    }).not.toHaveCssClass('x2');
-    expectNativeEl(fixture, {
-      hasX1: true,
-      hasX2: false,
-      hasX3: true,
-    }).toHaveCssClass('x3');
+    });
+    expectFirstElementClass('x1');
+    expectFirstElementClass('x2', false);
+    expectFirstElementClass('x3');
   });
 
   it('should work with ngClass array notation', () => {
     createTestComponent(`<div [ngClass.xs]="['xs-1', 'xs-2']"></div>`);
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveCssClass('xs-1');
-    expectNativeEl(fixture).toHaveCssClass('xs-2');
+    expectFirstElementClass('xs-1');
+    expectFirstElementClass('xs-2');
   });
 
   it('should work with changing overlapping breakpoint activations', () => {
@@ -286,16 +287,16 @@ describe('class directive', () => {
       '<div class="white" ngClass.lt-sm="green" ngClass.lt-md="blue"></div>',
     );
 
-    expectNativeEl(fixture).toHaveCssClass('white');
+    expectFirstElementClass('white');
 
     mediaController.activate('xs', true);
-    expectNativeEl(fixture).toHaveCssClass('green');
+    expectFirstElementClass('green');
 
     mediaController.activate('sm', true);
-    expectNativeEl(fixture).toHaveCssClass('blue');
+    expectFirstElementClass('blue');
 
     mediaController.activate('xs', true);
-    expectNativeEl(fixture).toHaveCssClass('green');
+    expectFirstElementClass('green');
   });
 
   it('should work with material buttons', () => {
@@ -309,27 +310,25 @@ describe('class directive', () => {
       `);
 
     fixture.detectChanges();
-    let button = queryFor(fixture, '[mat-raised-button]')[0].nativeElement;
+    let button = fixture.debugElement.queryAll(By.css('[mat-raised-button]'))[0]
+      .nativeElement;
 
     if (!isPlatformServer(platformId)) {
-      expect(button).toHaveAttributes({
-        'mat-raised-button': '',
-      });
+      expect(button.getAttribute('mat-raised-button')).toBe('');
     }
-    expect(button).toHaveCssClass('btn-xs');
-    expect(button).toHaveCssClass('mat-primary');
+    expect(button.classList.contains('btn-xs')).toBe(true);
+    expect(button.classList.contains('mat-primary')).toBe(true);
 
     fixture.componentInstance.formButtonXs = false;
     fixture.detectChanges();
-    button = queryFor(fixture, '[mat-raised-button]')[0].nativeElement;
+    button = fixture.debugElement.queryAll(By.css('[mat-raised-button]'))[0]
+      .nativeElement;
 
     if (!isPlatformServer(platformId)) {
-      expect(button).toHaveAttributes({
-        'mat-raised-button': '',
-      });
+      expect(button.getAttribute('mat-raised-button')).toBe('');
     }
-    expect(button).not.toHaveCssClass('btn-xs');
-    expect(button).toHaveCssClass('mat-primary');
+    expect(button.classList.contains('btn-xs')).toBe(false);
+    expect(button.classList.contains('mat-primary')).toBe(true);
   });
 });
 
@@ -355,7 +354,8 @@ class TestClassComponent {
 // *******************************************************************************
 
 describe('binding to CSS class list', () => {
-  let createTestComponent = makeCreateTestComponent(() => TestComponent);
+  let createTestComponent = (template: string, styles?: string[]) =>
+    overrideTestComponent(TestComponent, template, styles);
   let fixture: ComponentFixture<any>;
 
   function normalizeClassNames(classes: string) {

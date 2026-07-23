@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.io/license
  */
 import { CommonModule } from '@angular/common';
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, Type } from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import {
   ɵMatchMedia as MatchMedia,
@@ -16,19 +16,71 @@ import {
   StyleUtils,
 } from '@ngbracket/ngx-layout/core';
 
-import {
-  expectNativeEl,
-  makeCreateTestComponent,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
 import { FlexLayoutModule } from '../../module';
 import { FlexOrderDirective } from '@ngbracket/ngx-layout/flex';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('flex-order', () => {
   let fixture: ComponentFixture<any>;
   let mediaController: MockMatchMedia;
   let styler: StyleUtils;
   let createTestComponent = (template: string) => {
-    fixture = makeCreateTestComponent(() => TestOrderComponent)(template);
+    fixture = overrideTestComponent(TestOrderComponent, template);
 
     inject(
       [MatchMedia, StyleUtils],
@@ -52,11 +104,14 @@ describe('flex-order', () => {
   describe('static API', () => {
     it('should add correct static values', () => {
       createTestComponent(`<div fxFlexOrder="1"></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           order: '1',
         },
         styler,
+        true,
+        true,
       );
     });
   });
@@ -64,25 +119,34 @@ describe('flex-order', () => {
   describe('responsive API', () => {
     it('should add correct responsive values', () => {
       createTestComponent(`<div fxFlexOrder.xs="1"></div>`);
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           order: '1',
         },
         styler,
+        true,
+        false,
       );
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           order: '1',
         },
         styler,
+        true,
+        true,
       );
       mediaController.activate('sm');
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           order: '1',
         },
         styler,
+        true,
+        false,
       );
     });
   });

@@ -7,7 +7,7 @@
  */
 import { Platform } from '@angular/cdk/platform';
 import { CommonModule } from '@angular/common';
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, Type } from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import {
   SERVER_TOKEN,
@@ -17,18 +17,69 @@ import {
   ɵMockMatchMediaProvider as MockMatchMediaProvider,
 } from '@ngbracket/ngx-layout/core';
 
-import {
-  expectEl,
-  makeCreateTestComponent,
-  queryFor,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
-
 import { GridModule } from '../module';
 import {
   GridAreaDirective,
   GridAutoDirective,
   GridRowDirective,
 } from '@ngbracket/ngx-layout/grid';
+import { By } from '@angular/platform-browser';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('grid row child directive', () => {
   let fixture: ComponentFixture<any>;
@@ -38,10 +89,7 @@ describe('grid row child directive', () => {
   let shouldRun = true;
   let createTestComponent = (template: string, styles?: any) => {
     shouldRun = true;
-    fixture = makeCreateTestComponent(() => TestGridRowComponent)(
-      template,
-      styles,
-    );
+    fixture = overrideTestComponent(TestGridRowComponent, template, styles);
     inject(
       [StyleUtils, MatchMedia, Platform],
       (
@@ -89,18 +137,27 @@ describe('grid row child directive', () => {
 
       fixture.detectChanges();
 
-      let nodes = queryFor(fixture, '[gdRow]');
+      let nodes = fixture.debugElement.queryAll(By.css('[gdRow]'));
       expect(nodes.length).toBe(3);
       if (false) {
-        expectEl(nodes[1]).toHaveStyle(
+        expectElementStyles(
+          nodes[1].nativeElement,
           {
             'grid-row-start': 'span 2',
             'grid-row-end': '6',
           },
           styler,
+          true,
+          true,
         );
       } else {
-        expectEl(nodes[1]).toHaveStyle({ 'grid-row': 'span 2 / 6' }, styler);
+        expectElementStyles(
+          nodes[1].nativeElement,
+          { 'grid-row': 'span 2 / 6' },
+          styler,
+          true,
+          true,
+        );
       }
     });
 

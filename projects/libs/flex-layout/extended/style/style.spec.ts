@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.io/license
  */
 import { CommonModule } from '@angular/common';
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, Type } from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import {
   CoreModule,
@@ -17,18 +17,70 @@ import {
 } from '@ngbracket/ngx-layout/core';
 import { LayoutDirective } from '@ngbracket/ngx-layout/flex';
 
-import {
-  expectNativeEl,
-  makeCreateTestComponent,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
 import { StyleDirective } from './style';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('style directive', () => {
   let fixture: ComponentFixture<any>;
   let mediaController: MockMatchMedia;
   let styler: StyleUtils;
   const createTestComponent = (template: string) => {
-    fixture = makeCreateTestComponent(() => TestStyleComponent)(template);
+    fixture = overrideTestComponent(TestStyleComponent, template);
 
     inject(
       [MatchMedia, StyleUtils],
@@ -81,7 +133,13 @@ describe('style directive', () => {
         </div>
     `);
       mediaController.activate(testData.mq);
-      expectNativeEl(fixture).toHaveStyle(testData.styleObj, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        testData.styleObj,
+        styler,
+        true,
+        true,
+      );
     });
   });
 
@@ -90,11 +148,20 @@ describe('style directive', () => {
         <div style="color: blue" [ngStyle.xs]="{'font-size.px': '15'}">
         </div>
     `);
-    expectNativeEl(fixture).toHaveStyle({ color: 'blue' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { color: 'blue' },
+      styler,
+      true,
+      true,
+    );
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveStyle(
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
       { color: 'blue', 'font-size': '15px' },
       styler,
+      true,
+      true,
     );
   });
 
@@ -105,15 +172,24 @@ describe('style directive', () => {
             ngStyle.xs="font-size: 15px; background-color: #fc2929;" >
         </div>
     `);
-    expectNativeEl(fixture).toHaveStyle({ color: 'blue' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { color: 'blue' },
+      styler,
+      true,
+      true,
+    );
     mediaController.activate('xs');
 
-    expectNativeEl(fixture).toHaveStyle(
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
       {
         color: 'blue',
         'font-size': '15px',
       },
       styler,
+      true,
+      true,
     );
 
     // TODO(CaerusKaru): the Domino server impl. does not process colors correctly
@@ -140,19 +216,73 @@ describe('style directive', () => {
     fixture.detectChanges();
 
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveStyle({ display: 'flex' }, styler);
-    expectNativeEl(fixture).toHaveStyle({ 'font-size': '16px' }, styler);
-    expectNativeEl(fixture).not.toHaveStyle({ 'font-size': '12px' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'flex' },
+      styler,
+      true,
+      true,
+    );
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'font-size': '16px' },
+      styler,
+      true,
+      true,
+    );
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'font-size': '12px' },
+      styler,
+      true,
+      false,
+    );
 
     mediaController.activate('md');
-    expectNativeEl(fixture).not.toHaveStyle({ 'font-size': '16px' }, styler);
-    expectNativeEl(fixture).toHaveStyle({ 'font-size': '12px' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'font-size': '16px' },
+      styler,
+      true,
+      false,
+    );
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'font-size': '12px' },
+      styler,
+      true,
+      true,
+    );
 
     mediaController.activate('lg');
-    expectNativeEl(fixture).not.toHaveStyle({ 'font-size': '12px' }, styler);
-    expectNativeEl(fixture).not.toHaveStyle({ 'font-size': '16px' }, styler);
-    expectNativeEl(fixture).toHaveStyle({ 'font-size': '10px' }, styler); // original is gone
-    expectNativeEl(fixture).toHaveStyle({ 'margin-left': '13px' }, styler); // portion remains
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'font-size': '12px' },
+      styler,
+      true,
+      false,
+    );
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'font-size': '16px' },
+      styler,
+      true,
+      false,
+    );
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'font-size': '10px' },
+      styler,
+      true,
+      true,
+    ); // original is gone
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'margin-left': '13px' },
+      styler,
+      true,
+      true,
+    ); // portion remains
   });
 
   it('should work with special ngStyle px notation', () => {
@@ -161,7 +291,13 @@ describe('style directive', () => {
         </div>
     `);
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveStyle({ 'font-size': '15px' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'font-size': '15px' },
+      styler,
+      true,
+      true,
+    );
   });
 
   it('should work with bound values', () => {
@@ -170,9 +306,12 @@ describe('style directive', () => {
         </div>
     `);
     mediaController.activate('xs');
-    expectNativeEl(fixture, { fontSize: 19 }).toHaveStyle(
+    expectElementStyles(
+      nativeElementFromFixture(fixture, { fontSize: 19 }),
       { 'font-size': '19px' },
       styler,
+      true,
+      true,
     );
   });
 
@@ -196,10 +335,34 @@ describe('style directive', () => {
         First div
       </div>
     `);
-    expectNativeEl(fixture).toHaveStyle({ 'background-color': 'red' }, styler);
-    expectNativeEl(fixture).toHaveStyle({ height: '100px' }, styler);
-    expectNativeEl(fixture).toHaveStyle({ width: '100px' }, styler);
-    expectNativeEl(fixture).toHaveStyle({ border: '2px solid green' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { 'background-color': 'red' },
+      styler,
+      true,
+      true,
+    );
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { height: '100px' },
+      styler,
+      true,
+      true,
+    );
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { width: '100px' },
+      styler,
+      true,
+      true,
+    );
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { border: '2px solid green' },
+      styler,
+      true,
+      true,
+    );
   });
 });
 

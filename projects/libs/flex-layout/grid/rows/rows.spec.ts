@@ -7,7 +7,7 @@
  */
 import { Platform } from '@angular/cdk/platform';
 import { CommonModule } from '@angular/common';
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, Type } from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import {
   ɵMatchMedia as MatchMedia,
@@ -17,16 +17,67 @@ import {
   StyleUtils,
 } from '@ngbracket/ngx-layout/core';
 
-import {
-  expectNativeEl,
-  makeCreateTestComponent,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
-
 import { GridModule } from '../module';
 import {
   GridAreaDirective,
   GridRowsDirective,
 } from '@ngbracket/ngx-layout/grid';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('grid rows parent directive', () => {
   let fixture: ComponentFixture<any>;
@@ -36,10 +87,7 @@ describe('grid rows parent directive', () => {
   let shouldRun = true;
   let createTestComponent = (template: string, styles?: any) => {
     shouldRun = true;
-    fixture = makeCreateTestComponent(() => TestGridRowsComponent)(
-      template,
-      styles,
-    );
+    fixture = overrideTestComponent(TestGridRowsComponent, template, styles);
     inject(
       [StyleUtils, MatchMedia, Platform],
       (
@@ -85,12 +133,15 @@ describe('grid rows parent directive', () => {
         return;
       }
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'grid',
           'grid-template-rows': '100px 1fr',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -111,12 +162,15 @@ describe('grid rows parent directive', () => {
       // TODO(CaerusKaru): Firefox has an issue with auto tracks,
       // caused by rachelandrew/gridbugs#1
       if (!platform.FIREFOX) {
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             display: 'grid',
             'grid-auto-rows': '100px 1fr auto',
           },
           styler,
+          true,
+          true,
         );
       }
     });
@@ -135,12 +189,15 @@ describe('grid rows parent directive', () => {
         return;
       }
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'inline-grid',
           'grid-template-rows': '100px 1fr',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -154,22 +211,28 @@ describe('grid rows parent directive', () => {
         return;
       }
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'grid',
           'grid-template-rows': '50px 1fr',
         },
         styler,
+        true,
+        true,
       );
 
       fixture.componentInstance.cols = '100px 1fr';
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'grid',
           'grid-template-rows': '100px 1fr',
         },
         styler,
+        true,
+        true,
       );
     });
   });
@@ -186,30 +249,39 @@ describe('grid rows parent directive', () => {
         return;
       }
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'grid',
           'grid-template-rows': '100px 1fr',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'grid',
           'grid-template-rows': '50px 1fr',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'grid',
           'grid-template-rows': '100px 1fr',
         },
         styler,
+        true,
+        true,
       );
     });
   });

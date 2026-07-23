@@ -6,6 +6,7 @@ import {
   PLATFORM_ID,
   ViewChild,
   ChangeDetectionStrategy,
+  Type,
 } from '@angular/core';
 import {
   ComponentFixture,
@@ -14,12 +15,7 @@ import {
   TestBed,
 } from '@angular/core/testing';
 import { FlexLayoutModule } from '@ngbracket/ngx-layout';
-import {
-  expectEl,
-  expectNativeEl,
-  makeCreateTestComponent,
-  queryFor,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
+
 import {
   ɵMatchMedia as MatchMedia,
   ɵMockMatchMedia as MockMatchMedia,
@@ -33,6 +29,63 @@ import {
   FlexStyleBuilder,
 } from '@ngbracket/ngx-layout/flex';
 import { StyleDirective } from '@ngbracket/ngx-layout/extended';
+import { By } from '@angular/platform-browser';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('flex directive', () => {
   let fixture: ComponentFixture<any>;
@@ -41,7 +94,7 @@ describe('flex directive', () => {
   let platform: Platform;
   let platformId: Object;
   let componentWithTemplate = (template: string) => {
-    fixture = makeCreateTestComponent(() => TestFlexComponent)(template);
+    fixture = overrideTestComponent(TestFlexComponent, template);
 
     // Can only Inject() AFTER TestBed.override(...)
     inject(
@@ -88,8 +141,20 @@ describe('flex directive', () => {
       fixture.detectChanges();
 
       let dom = fixture.debugElement.children[0];
-      expectEl(dom).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(dom).toHaveStyle({ flex: '1 1 0%' }, styler);
+      expectElementStyles(
+        dom.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        dom.nativeElement,
+        { flex: '1 1 0%' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should add correct styles for `fxFlex` and ngStyle with layout change', () => {
@@ -101,10 +166,28 @@ describe('flex directive', () => {
       `);
       fixture.detectChanges();
       mediaController.activate('sm', true);
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ width: '15px' }, styler);
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '10 1 auto' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { width: '15px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '10 1 auto' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should add correct styles for `fxFlex` with NgForOf', () => {
@@ -115,16 +198,52 @@ describe('flex directive', () => {
       `);
       fixture.componentInstance.direction = 'row';
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ 'max-width': '50%' }, styler);
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '1 1 100%' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { 'max-width': '50%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 100%' },
+        styler,
+        true,
+        true,
+      );
       fixture.componentInstance.direction = 'column';
       fixture.detectChanges();
-      element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ 'max-height': '50%' }, styler);
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '1 1 100%' }, styler);
+      element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { 'max-height': '50%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 100%' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should add correct styles for `fxFlex` and ngStyle without layout change', () => {
@@ -136,10 +255,28 @@ describe('flex directive', () => {
       `);
       fixture.detectChanges();
       mediaController.activate('sm', true);
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ width: '15px' }, styler);
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '10 1 auto' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { width: '15px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '10 1 auto' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should add correct styles for `fxFlex` with multiple layout changes and wraps', () => {
@@ -150,33 +287,99 @@ describe('flex directive', () => {
       `);
       fixture.debugElement.componentInstance.direction = 'column';
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectNativeEl(fixture).toHaveStyle(
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         { 'flex-direction': 'column' },
         styler,
+        true,
+        true,
       );
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '1 1 30%' }, styler);
-      expectEl(element).toHaveStyle({ 'max-height': '30%' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 30%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'max-height': '30%' },
+        styler,
+        true,
+        true,
+      );
 
       fixture.debugElement.componentInstance.direction = 'row';
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle({ 'flex-direction': 'row' }, styler);
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '1 1 30%' }, styler);
-      expectEl(element).toHaveStyle({ 'max-width': '30%' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { 'flex-direction': 'row' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 30%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'max-width': '30%' },
+        styler,
+        true,
+        true,
+      );
 
       fixture.debugElement.componentInstance.direction = 'column';
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         { 'flex-direction': 'column' },
         styler,
+        true,
+        true,
       );
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '1 1 30%' }, styler);
-      expectEl(element).toHaveStyle({ 'max-height': '30%' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 30%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'max-height': '30%' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should add correct styles for `fxFlex` with gap in grid mode and wrap parent', () => {
@@ -189,44 +392,131 @@ describe('flex directive', () => {
       `);
       fixture.debugElement.componentInstance.direction = 'row';
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectNativeEl(fixture).toHaveStyle({ 'flex-direction': 'row' }, styler);
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '1 1 30%' }, styler);
-      expectEl(element).toHaveStyle({ 'max-width': '30%' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { 'flex-direction': 'row' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 30%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'max-width': '30%' },
+        styler,
+        true,
+        true,
+      );
 
       fixture.debugElement.componentInstance.direction = 'row-reverse';
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         { 'flex-direction': 'row-reverse' },
         styler,
+        true,
+        true,
       );
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '1 1 30%' }, styler);
-      expectEl(element).toHaveStyle({ 'max-width': '30%' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 30%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'max-width': '30%' },
+        styler,
+        true,
+        true,
+      );
 
       fixture.debugElement.componentInstance.direction = 'column';
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         { 'flex-direction': 'column' },
         styler,
+        true,
+        true,
       );
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '1 1 30%' }, styler);
-      expectEl(element).toHaveStyle({ 'max-height': '30%' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 30%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'max-height': '30%' },
+        styler,
+        true,
+        true,
+      );
 
       fixture.debugElement.componentInstance.direction = 'column-reverse';
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         { 'flex-direction': 'column-reverse' },
         styler,
+        true,
+        true,
       );
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '1 1 30%' }, styler);
-      expectEl(element).toHaveStyle({ 'max-height': '30%' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 30%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'max-height': '30%' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should add correct styles for `fxFlex` and ngStyle with multiple layout changes', () => {
@@ -239,17 +529,53 @@ describe('flex directive', () => {
       mediaController.activate('sm', true);
       fixture.detectChanges();
 
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ width: '15px' }, styler);
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '10 1 auto' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { width: '15px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '10 1 auto' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('md', true);
       fixture.detectChanges();
 
-      expectEl(element).not.toHaveStyle({ width: '15px' }, styler);
-      expectEl(element).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(element).toHaveStyle({ flex: '10 1 auto' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { width: '15px' },
+        styler,
+        true,
+        false,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '10 1 auto' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should apply `fxGrow` value to flex-grow when used default `fxFlex`', () => {
@@ -258,8 +584,20 @@ describe('flex directive', () => {
 
       let dom = fixture.debugElement.children[0];
 
-      expectEl(dom).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(dom).toHaveStyle({ flex: '10 1 0%' }, styler);
+      expectElementStyles(
+        dom.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        dom.nativeElement,
+        { flex: '10 1 0%' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should apply `fxShrink` value to flex-shrink when used default `fxFlex`', () => {
@@ -268,8 +606,20 @@ describe('flex directive', () => {
 
       let dom = fixture.debugElement.children[0];
 
-      expectEl(dom).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(dom).toHaveStyle({ flex: '1 10 0%' }, styler);
+      expectElementStyles(
+        dom.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        dom.nativeElement,
+        { flex: '1 10 0%' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should apply both `fxGrow` and `fxShrink` when used with default fxFlex', () => {
@@ -277,27 +627,45 @@ describe('flex directive', () => {
       fixture.detectChanges();
 
       let dom = fixture.debugElement.children[0];
-      expectEl(dom).toHaveStyle({ 'box-sizing': 'border-box' }, styler);
-      expectEl(dom).toHaveStyle({ flex: '4 5 0%' }, styler);
+      expectElementStyles(
+        dom.nativeElement,
+        { 'box-sizing': 'border-box' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        dom.nativeElement,
+        { flex: '4 5 0%' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should add correct styles for flex-basis unitless 0 input', () => {
       componentWithTemplate(`<div fxFlex="1 1 0"></div>`);
 
       fixture.detectChanges();
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 0%',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
 
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'max-width': '*',
         },
         styler,
+        true,
+        false,
       );
     });
 
@@ -305,19 +673,25 @@ describe('flex directive', () => {
       componentWithTemplate(`<div fxFlex="1 1 0px"></div>`);
 
       fixture.detectChanges();
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 0%',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
 
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'max-width': '*',
         },
         styler,
+        true,
+        false,
       );
     });
 
@@ -325,19 +699,25 @@ describe('flex directive', () => {
       componentWithTemplate(`<div fxFlex="1 0 50%"></div>`);
 
       fixture.detectChanges();
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 0 50%',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
 
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'max-width': '*',
         },
         styler,
+        true,
+        false,
       );
     });
 
@@ -345,45 +725,57 @@ describe('flex directive', () => {
       componentWithTemplate(`<div fxFlex='2%'></div>`);
 
       fixture.detectChanges();
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'max-width': '2%',
           flex: '1 1 100%',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should work with percentage values', () => {
       componentWithTemplate(`<div fxFlex='37%'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 100%',
           'max-width': '37%',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should work with pixel values', () => {
       componentWithTemplate(`<div fxFlex='37px'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 37px',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should work with "1 0 auto" values', () => {
       componentWithTemplate(`<div fxFlex='1 0 auto'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 0 auto',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -394,16 +786,31 @@ describe('flex directive', () => {
         </div>
       `);
       fixture.detectChanges();
-      let parent = queryFor(fixture, '.test')[0];
-      let element = queryFor(fixture, '[fxFlex]')[0];
+      let parent = fixture.debugElement.queryAll(By.css('.test'))[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
 
       // parent flex-direction found with 'column' with child height styles
-      expectEl(parent).toHaveStyle(
+      expectElementStyles(
+        parent.nativeElement,
         { 'flex-direction': 'column', display: 'flex' },
         styler,
+        true,
+        true,
       );
-      expectEl(element).toHaveStyle({ 'min-height': '30px' }, styler);
-      expectEl(element).not.toHaveStyle({ 'min-width': '30px' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'min-height': '30px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'min-width': '30px' },
+        styler,
+        true,
+        false,
+      );
     });
 
     it('should work fxLayout parents default in column mode', () => {
@@ -413,51 +820,66 @@ describe('flex directive', () => {
         </div>
       `);
       fixture.detectChanges();
-      let parent = queryFor(fixture, '.test')[0];
-      let element = queryFor(fixture, '[fxFlex]')[0];
+      let parent = fixture.debugElement.queryAll(By.css('.test'))[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
 
       // parent flex-direction found with 'column' with child height styles
-      expectEl(parent).toHaveStyle(
+      expectElementStyles(
+        parent.nativeElement,
         { 'flex-direction': 'column', display: 'flex' },
         styler,
+        true,
+        true,
       );
 
       const isJsdom = navigator.userAgent.includes('jsdom');
 
       if (platform.BLINK) {
-        expectEl(element).toHaveStyle(
+        expectElementStyles(
+          element.nativeElement,
           {
             flex: '1 1 1e-09px',
             'box-sizing': 'border-box',
           },
           styler,
+          true,
+          true,
         );
       } else if (platform.FIREFOX) {
-        expectEl(element).toHaveStyle(
+        expectElementStyles(
+          element.nativeElement,
           {
             flex: '1 1 1e-9px',
             'box-sizing': 'border-box',
           },
           styler,
+          true,
+          true,
         );
       } else if (
         !isJsdom &&
         (platform.EDGE || (platform.WEBKIT && !platform.BLINK))
       ) {
-        expectEl(element).toHaveStyle(
+        expectElementStyles(
+          element.nativeElement,
           {
             flex: '1 1 0px',
             'box-sizing': 'border-box',
           },
           styler,
+          true,
+          true,
         );
       } else {
-        expectEl(element).toHaveStyle(
+        expectElementStyles(
+          element.nativeElement,
           {
             flex: '1 1 0.000000001px',
             'box-sizing': 'border-box',
           },
           styler,
+          true,
+          true,
         );
       }
     });
@@ -473,18 +895,33 @@ describe('flex directive', () => {
       `);
 
       fixture.detectChanges();
-      let parent = queryFor(fixture, '.test')[0];
-      let element = queryFor(fixture, '[fxFlex]')[0];
+      let parent = fixture.debugElement.queryAll(By.css('.test'))[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
 
       // TODO(CaerusKaru): Domino is unable to detect this style
       if (!isPlatformServer(platformId)) {
         // parent flex-direction found with 'column' with child height styles
-        expectEl(parent).toHaveCSS(
+        expectElementStyles(
+          parent.nativeElement,
           { 'flex-direction': 'column', display: 'flex' },
           styler,
+          false,
+          true,
         );
-        expectEl(element).toHaveStyle({ 'min-height': '30px' }, styler);
-        expectEl(element).not.toHaveStyle({ 'min-width': '30px' }, styler);
+        expectElementStyles(
+          element.nativeElement,
+          { 'min-height': '30px' },
+          styler,
+          true,
+          true,
+        );
+        expectElementStyles(
+          element.nativeElement,
+          { 'min-width': '30px' },
+          styler,
+          true,
+          false,
+        );
       }
     });
 
@@ -498,15 +935,33 @@ describe('flex directive', () => {
       `);
 
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      let parent = queryFor(fixture, '.test')[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      let parent = fixture.debugElement.queryAll(By.css('.test'))[0];
 
       // The parent flex-direction not found;
       // A flex-direction should have been auto-injected to the parent...
       // fallback to 'row' and set child width styles accordingly
-      expectEl(parent).toHaveStyle({ 'flex-direction': 'row' }, styler);
-      expectEl(element).toHaveStyle({ 'min-width': '40px' }, styler);
-      expectEl(element).not.toHaveStyle({ 'min-height': '40px' }, styler);
+      expectElementStyles(
+        parent.nativeElement,
+        { 'flex-direction': 'row' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'min-width': '40px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'min-height': '40px' },
+        styler,
+        true,
+        false,
+      );
     }));
 
     it('should work with styled-parent flex directions', () => {
@@ -518,12 +973,24 @@ describe('flex directive', () => {
         </div>
       `);
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      let parent = queryFor(fixture, '.parent')[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      let parent = fixture.debugElement.queryAll(By.css('.parent'))[0];
 
       // parent flex-direction found with 'column'; set child with height styles
-      expectEl(element).toHaveStyle({ 'min-height': '60px' }, styler);
-      expectEl(parent).toHaveStyle({ 'flex-direction': 'column' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'min-height': '60px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        parent.nativeElement,
+        { 'flex-direction': 'column' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should work with "1 1 auto" values', () => {
@@ -536,19 +1003,25 @@ describe('flex directive', () => {
       `);
       fixture.detectChanges();
 
-      let nodes = queryFor(fixture, '[fxFlex]');
+      let nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
 
       expect(nodes.length).toEqual(3);
-      expectEl(nodes[1]).not.toHaveStyle(
+      expectElementStyles(
+        nodes[1].nativeElement,
         { 'max-height': '*', 'min-height': '*' },
         styler,
+        true,
+        false,
       );
-      expectEl(nodes[1]).toHaveStyle(
+      expectElementStyles(
+        nodes[1].nativeElement,
         {
           flex: '1 1 auto',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -557,7 +1030,8 @@ describe('flex directive', () => {
       // @see http://caniuse.com/#feat=calc for IE issues with calc()
       componentWithTemplate(`<div fxFlex='calc(30vw - 10px)'></div>`);
       if (false) {
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             'box-sizing': 'border-box',
             'flex-grow': '1',
@@ -565,18 +1039,11 @@ describe('flex directive', () => {
             'flex-basis': 'calc(-10px + 30vw)',
           },
           styler,
+          true,
+          true,
         );
       } else if (!(platform.FIREFOX || platform.EDGE)) {
         // needs fixing
-        // expectNativeEl(fixture).toHaveStyle(
-        //   {
-        //     'box-sizing': 'border-box',
-        //     'flex-grow': '1',
-        //     'flex-shrink': '1',
-        //     'flex-basis': 'calc(30vw - 10px)',
-        //   },
-        //   styler
-        // );
       }
     });
 
@@ -585,7 +1052,8 @@ describe('flex directive', () => {
       componentWithTemplate('<div fxFlex="calc(75%-10px)"></div>');
       if (!(platform.FIREFOX || platform.EDGE)) {
         fixture.detectChanges();
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             'box-sizing': 'border-box',
             'flex-grow': '1',
@@ -593,88 +1061,115 @@ describe('flex directive', () => {
             'flex-basis': 'calc(75% - 10px)', // correct version has whitespace
           },
           styler,
+          true,
+          true,
         );
       }
     }));
 
     it('should work with "auto" values', () => {
       componentWithTemplate(`<div fxFlex='auto'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 auto',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should work with "nogrow" values', () => {
       componentWithTemplate(`<div fxFlex='nogrow'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '0 1 auto',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should work with "grow" values', () => {
       componentWithTemplate(`<div fxFlex='grow'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 100%',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should work with "initial" values', () => {
       componentWithTemplate(`<div fxFlex='initial'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '0 1 auto',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should work with "noshrink" values', () => {
       componentWithTemplate(`<div fxFlex='noshrink'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 0 auto',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should work with "none" values', () => {
       componentWithTemplate(`<div fxFlex='none'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '0 0 auto',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should work with full-spec values', () => {
       componentWithTemplate(`<div fxFlex='1 2 0.9em'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 2 0.9em',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should set a min-width when the shrink == 0', () => {
       componentWithTemplate(`<div fxFlex='1 0 37px'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 0 37px',
           'min-width': '37px',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should set a min-width and max-width when the grow == 0 and shrink == 0', () => {
       componentWithTemplate(`<div fxFlex='0 0 375px'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '0 0 375px',
           'max-width': '375px',
@@ -682,16 +1177,21 @@ describe('flex directive', () => {
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should not set max-width to 69px when fxFlex="1 0 69px"', () => {
       componentWithTemplate(`<div fxFlex='1 0 69px'></div>`);
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'max-width': '69px',
         },
         styler,
+        true,
+        false,
       );
     });
 
@@ -699,16 +1199,25 @@ describe('flex directive', () => {
       componentWithTemplate(`<div fxFlex='1 0 303px'></div>`);
       fixture.detectChanges();
       let dom = fixture.debugElement.children[0];
-      expectEl(dom).not.toHaveStyle({ 'max-width': '*' }, styler);
+      expectElementStyles(
+        dom.nativeElement,
+        { 'max-width': '*' },
+        styler,
+        true,
+        false,
+      );
     });
 
     it('should not set min-width to 96px when fxFlex="0 1 96px"', () => {
       componentWithTemplate(`<div fxFlex='0 1 96px'></div>`);
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'min-width': '96px',
         },
         styler,
+        true,
+        false,
       );
     });
 
@@ -716,30 +1225,42 @@ describe('flex directive', () => {
       componentWithTemplate(`<div fxFlex='0 1 313px'></div>`);
       fixture.detectChanges();
       let dom = fixture.debugElement.children[0];
-      expectEl(dom).not.toHaveStyle({ 'min-width': '*' }, styler);
+      expectElementStyles(
+        dom.nativeElement,
+        { 'min-width': '*' },
+        styler,
+        true,
+        false,
+      );
     });
 
     it('should set a min-width when basis is a Px value', () => {
       componentWithTemplate(`<div fxFlex='312px'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 312px',
           'max-width': '312px',
           'min-width': '312px',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should set a min-width and max-width when basis is a rem value', () => {
       componentWithTemplate(`<div fxFlex='12rem'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 12rem',
           'max-width': '12rem',
           'min-width': '12rem',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -749,13 +1270,16 @@ describe('flex directive', () => {
           <div fxLayout='column' fxFlex='37%'>
           </div>
         `);
-        expectNativeEl(fixture).not.toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             'flex-direction': 'row',
             flex: '1 1 37%',
             'max-height': '37%',
           },
           styler,
+          true,
+          false,
         );
       });
 
@@ -768,34 +1292,43 @@ describe('flex directive', () => {
 
         componentWithTemplate(template);
         fixture.detectChanges();
-        expectEl(queryFor(fixture, '[fxFlex]')[0]).toHaveStyle(
+        expectElementStyles(
+          fixture.debugElement.queryAll(By.css('[fxFlex]'))[0].nativeElement,
           {
             flex: '1 1 100%',
             'max-height': '37%',
           },
           styler,
+          true,
+          true,
         );
       });
 
       it('should set max-width for `fxFlex="<%val>"`', () => {
         componentWithTemplate(`<div fxFlex='37%'></div>`);
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             flex: '1 1 100%',
             'max-width': '37%',
           },
           styler,
+          true,
+          true,
         );
       });
 
       it('should set max-width for `fxFlex="2%"` usage', () => {
         componentWithTemplate(`<div fxFlex='2%'></div>`);
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             flex: '1 1 100%',
             'max-width': '2%',
           },
           styler,
+          true,
+          true,
         );
       });
     });
@@ -814,45 +1347,57 @@ describe('flex directive', () => {
 
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 25px',
           'max-width': '25px',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('xl', true);
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 25px',
           'max-width': '25px',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('md', true);
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 100%',
           'max-width': '50%',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('xs', true);
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 100%',
           'max-width': '33%',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -867,23 +1412,29 @@ describe('flex directive', () => {
       mediaController.activate('xl', true);
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 100%',
           'max-width': '50%',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('sm', true);
       fixture.detectChanges();
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 100%',
           'max-width': '33%',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -900,44 +1451,125 @@ describe('flex directive', () => {
       mediaController.activate('sm');
       fixture.detectChanges();
 
-      let nodes = queryFor(fixture, '[fxFlex]');
+      let nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
       expect(nodes.length).toEqual(3);
-      expectEl(nodes[0]).toHaveStyle({ flex: '1 1 auto' }, styler);
-      expectEl(nodes[1]).toHaveStyle({ flex: '1 1 auto' }, styler);
-      expectEl(nodes[2]).toHaveStyle({ flex: '1 1 auto' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        nodes[1].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        nodes[2].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('xl');
       fixture.detectChanges();
 
-      nodes = queryFor(fixture, '[fxFlex]');
-      expectEl(nodes[0]).toHaveStyle(
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
+      expectElementStyles(
+        nodes[0].nativeElement,
         { flex: '1 1 100%', 'max-height': '50%' },
         styler,
+        true,
+        true,
       );
-      expectEl(nodes[1]).toHaveStyle(
+      expectElementStyles(
+        nodes[1].nativeElement,
         { flex: '1 1 100%', 'max-height': '24.4%' },
         styler,
+        true,
+        true,
       );
-      expectEl(nodes[2]).toHaveStyle(
+      expectElementStyles(
+        nodes[2].nativeElement,
         { flex: '1 1 100%', 'max-height': '25.6%' },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('sm');
       fixture.detectChanges();
 
-      nodes = queryFor(fixture, '[fxFlex]');
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
       expect(nodes.length).toEqual(3);
-      expectEl(nodes[0]).toHaveStyle({ flex: '1 1 auto' }, styler);
-      expectEl(nodes[1]).toHaveStyle({ flex: '1 1 auto' }, styler);
-      expectEl(nodes[2]).toHaveStyle({ flex: '1 1 auto' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        nodes[1].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        nodes[2].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
 
-      expectEl(nodes[0]).not.toHaveStyle({ 'max-height': '50%' }, styler);
-      expectEl(nodes[1]).not.toHaveStyle({ 'max-height': '24.4%' }, styler);
-      expectEl(nodes[2]).not.toHaveStyle({ 'max-height': '25.6%' }, styler);
-      expectEl(nodes[0]).not.toHaveStyle({ 'max-height': '*' }, styler);
-      expectEl(nodes[1]).not.toHaveStyle({ 'max-height': '*' }, styler);
-      expectEl(nodes[2]).not.toHaveStyle({ 'max-height': '*' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { 'max-height': '50%' },
+        styler,
+        true,
+        false,
+      );
+      expectElementStyles(
+        nodes[1].nativeElement,
+        { 'max-height': '24.4%' },
+        styler,
+        true,
+        false,
+      );
+      expectElementStyles(
+        nodes[2].nativeElement,
+        { 'max-height': '25.6%' },
+        styler,
+        true,
+        false,
+      );
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { 'max-height': '*' },
+        styler,
+        true,
+        false,
+      );
+      expectElementStyles(
+        nodes[1].nativeElement,
+        { 'max-height': '*' },
+        styler,
+        true,
+        false,
+      );
+      expectElementStyles(
+        nodes[2].nativeElement,
+        { 'max-height': '*' },
+        styler,
+        true,
+        false,
+      );
     });
 
     it('should fallback to the default layout from gt-md selectors', () => {
@@ -951,36 +1583,81 @@ describe('flex directive', () => {
 
       mediaController.activate('md');
       fixture.detectChanges();
-      let nodes = queryFor(fixture, '[fxFlex]');
+      let nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
 
       expect(nodes.length).toEqual(3);
-      expectEl(nodes[0]).toHaveStyle({ flex: '1 1 auto' }, styler);
-      expectEl(nodes[1]).toHaveStyle({ flex: '1 1 auto' }, styler);
-      expectEl(nodes[2]).toHaveStyle({ flex: '1 1 auto' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        nodes[1].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        nodes[2].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('sm');
       fixture.detectChanges();
-      nodes = queryFor(fixture, '[fxFlex]');
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
 
-      expectEl(nodes[0]).toHaveStyle({ flex: '1 1 auto' }, styler);
-      expectEl(nodes[1]).toHaveStyle({ flex: '1 1 auto' }, styler);
-      expectEl(nodes[2]).toHaveStyle({ flex: '1 1 auto' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        nodes[1].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        nodes[2].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('lg', true);
       fixture.detectChanges();
-      nodes = queryFor(fixture, '[fxFlex]');
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
 
-      expectEl(nodes[0]).toHaveStyle(
+      expectElementStyles(
+        nodes[0].nativeElement,
         { flex: '1 1 100%', 'max-height': '50%' },
         styler,
+        true,
+        true,
       );
-      expectEl(nodes[1]).toHaveStyle(
+      expectElementStyles(
+        nodes[1].nativeElement,
         { flex: '1 1 100%', 'max-height': '24.4%' },
         styler,
+        true,
+        true,
       );
-      expectEl(nodes[2]).toHaveStyle(
+      expectElementStyles(
+        nodes[2].nativeElement,
         { flex: '1 1 100%', 'max-height': '25.6%' },
         styler,
+        true,
+        true,
       );
     });
 
@@ -993,28 +1670,43 @@ describe('flex directive', () => {
 
       mediaController.activate('md', true);
       fixture.detectChanges();
-      let nodes = queryFor(fixture, '[fxFlex]');
+      let nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
 
       expect(nodes.length).toEqual(1);
-      expectEl(nodes[0]).toHaveStyle({ flex: '1 1 auto' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('sm', true);
       fixture.detectChanges();
-      nodes = queryFor(fixture, '[fxFlex]');
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
 
-      expectEl(nodes[0]).toHaveStyle(
+      expectElementStyles(
+        nodes[0].nativeElement,
         {
           flex: '1 1 100%',
           'max-height': '50%',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('lg', true);
       fixture.detectChanges();
-      nodes = queryFor(fixture, '[fxFlex]');
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
 
-      expectEl(nodes[0]).toHaveStyle({ flex: '1 1 auto' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 
@@ -1047,20 +1739,26 @@ describe('flex directive', () => {
 
       expect(layout).toBeDefined();
       expect(layout.activatedValue).toBe('');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
 
       layout.activatedValue = 'column';
       expect(layout.activatedValue).toBe('column');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -1074,25 +1772,43 @@ describe('flex directive', () => {
       expect(flex).toBeDefined();
       expect(flex.activatedValue).toBe('50%');
 
-      let nodes = queryFor(fixture, '[fxFlex]');
+      let nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
       expect(nodes.length).toEqual(1);
-      expectEl(nodes[0]).toHaveStyle({ 'max-width': '50%' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { 'max-width': '50%' },
+        styler,
+        true,
+        true,
+      );
 
       // Test for raw value assignments that are converted to percentages
       flex.activatedValue = '35';
       expect(flex.activatedValue).toBe('35');
 
-      nodes = queryFor(fixture, '[fxFlex]');
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
       expect(nodes.length).toEqual(1);
-      expectEl(nodes[0]).toHaveStyle({ 'max-width': '35%' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { 'max-width': '35%' },
+        styler,
+        true,
+        true,
+      );
 
       // Test for pixel value assignments
       flex.activatedValue = '27.5px';
       expect(flex.activatedValue).toBe('27.5px');
 
-      nodes = queryFor(fixture, '[fxFlex]');
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
       expect(nodes.length).toEqual(1);
-      expectEl(nodes[0]).toHaveStyle({ 'max-width': '27.5px' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { 'max-width': '27.5px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should restore `fxFlex` value after breakpoint activations', () => {
@@ -1106,25 +1822,43 @@ describe('flex directive', () => {
       flex.activatedValue = '35';
       expect(flex.activatedValue).toBe('35');
 
-      let nodes = queryFor(fixture, '[fxFlex]');
+      let nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
       expect(nodes.length).toEqual(1);
-      expectEl(nodes[0]).toHaveStyle({ 'max-width': '35%' }, styler);
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { 'max-width': '35%' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('sm');
       fixture.detectChanges();
 
       // Test for breakpoint value changes
       expect(flex.activatedValue).toBe('71%');
-      nodes = queryFor(fixture, '[fxFlex]');
-      expectEl(nodes[0]).toHaveStyle({ 'max-width': '71%' }, styler);
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { 'max-width': '71%' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('lg');
       fixture.detectChanges();
 
       // Confirm activatedValue was restored properly when `sm` deactivated
       expect(flex.activatedValue).toBe('35');
-      nodes = queryFor(fixture, '[fxFlex]');
-      expectEl(nodes[0]).toHaveStyle({ 'max-width': '35%' }, styler);
+      nodes = fixture.debugElement.queryAll(By.css('[fxFlex]'));
+      expectElementStyles(
+        nodes[0].nativeElement,
+        { 'max-width': '35%' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 
@@ -1158,15 +1892,33 @@ describe('flex directive', () => {
         </div>
       `);
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      let parent = queryFor(fixture, '.test')[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      let parent = fixture.debugElement.queryAll(By.css('.test'))[0];
 
       // The parent flex-direction not found;
       // A flex-direction should have been auto-injected to the parent...
       // fallback to 'row' and set child width styles accordingly
-      expectEl(parent).toHaveStyle({ 'flex-direction': 'row' }, styler);
-      expectEl(element).toHaveStyle({ 'min-width': '40px' }, styler);
-      expectEl(element).not.toHaveStyle({ 'min-height': '40px' }, styler);
+      expectElementStyles(
+        parent.nativeElement,
+        { 'flex-direction': 'row' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'min-width': '40px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'min-height': '40px' },
+        styler,
+        true,
+        false,
+      );
     }));
   });
 
@@ -1200,8 +1952,8 @@ describe('flex directive', () => {
         </div>
       `);
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      let parent = queryFor(fixture, '.test')[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      let parent = fixture.debugElement.queryAll(By.css('.test'))[0];
 
       // The parent flex-direction not found;
       // A flex-direction should have been auto-injected to the parent...
@@ -1211,8 +1963,20 @@ describe('flex directive', () => {
       expect(parent.nativeElement.getAttribute('style') ?? '').not.toContain(
         '-webkit-flex-direction',
       );
-      expectEl(element).toHaveStyle({ 'min-width': '40px' }, styler);
-      expectEl(element).not.toHaveStyle({ 'min-height': '40px' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'min-width': '40px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        element.nativeElement,
+        { 'min-height': '40px' },
+        styler,
+        true,
+        false,
+      );
     }));
   });
 
@@ -1250,8 +2014,14 @@ describe('flex directive', () => {
       // Reset the cache because the layout config is only set at startup
       styleBuilder.shouldCache = false;
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ flex: '1 1 auto' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 auto' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 
@@ -1289,8 +2059,14 @@ describe('flex directive', () => {
         </div>
       `);
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ flex: '1 1 30%' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { flex: '1 1 30%' },
+        styler,
+        true,
+        true,
+      );
     }));
   });
 });

@@ -6,14 +6,71 @@
  * found in the LICENSE file at https://angular.io/license
  */
 import { CommonModule, isPlatformServer } from '@angular/common';
-import { Component, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  PLATFORM_ID,
+  ChangeDetectionStrategy,
+  Type,
+} from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 
-import {
-  expectNativeEl,
-  makeCreateTestComponent,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
 import { StyleUtils } from './style-utils';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('styler', () => {
   let styler: StyleUtils;
@@ -21,10 +78,7 @@ describe('styler', () => {
   let platformId: Object;
 
   let componentWithTemplate = (template: string, styles?: any) => {
-    fixture = makeCreateTestComponent(() => TestLayoutComponent)(
-      template,
-      styles,
-    );
+    fixture = overrideTestComponent(TestLayoutComponent, template, styles);
 
     inject(
       [StyleUtils, PLATFORM_ID],
@@ -47,14 +101,26 @@ describe('styler', () => {
       componentWithTemplate(`
         <div></div>
       `);
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'block' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'block' },
+        styler,
+        true,
+        false,
+      );
     });
 
     it('should find to "display" for inline style <div></div>', () => {
       componentWithTemplate(`
         <div style="display: flex;"></div>
       `);
-      expectNativeEl(fixture).toHaveCSS({ display: 'flex' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'flex' },
+        styler,
+        false,
+        true,
+      );
     });
 
     it('should find `display` from html style element', () => {
@@ -67,7 +133,13 @@ describe('styler', () => {
 
       // TODO(CaerusKaru): Domino is unable to detect this style
       if (!isPlatformServer(platformId)) {
-        expectNativeEl(fixture).toHaveCSS({ display: 'inline-block' }, styler);
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
+          { display: 'inline-block' },
+          styler,
+          false,
+          true,
+        );
       }
     });
 
@@ -78,7 +150,13 @@ describe('styler', () => {
 
       // TODO(CaerusKaru): Domino is unable to detect this style
       if (!isPlatformServer(platformId)) {
-        expectNativeEl(fixture).toHaveCSS({ display: 'table' }, styler);
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
+          { display: 'table' },
+          styler,
+          false,
+          true,
+        );
       }
     });
 

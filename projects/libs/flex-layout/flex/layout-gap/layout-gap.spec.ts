@@ -15,6 +15,7 @@ import {
   Injectable,
   OnInit,
   PLATFORM_ID,
+  Type,
 } from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import { FlexLayoutModule } from '@ngbracket/ngx-layout';
@@ -25,10 +26,7 @@ import {
   LayoutGapDirective,
 } from '@ngbracket/ngx-layout/flex';
 import { ShowHideDirective } from '@ngbracket/ngx-layout/extended';
-import {
-  expectNativeEl,
-  makeCreateTestComponent,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
+
 import {
   ɵMatchMedia as MatchMedia,
   ɵMockMatchMedia as MockMatchMedia,
@@ -39,6 +37,62 @@ import {
 } from '@ngbracket/ngx-layout/core';
 import { FlexModule } from '../module';
 import { LayoutGapStyleBuilder } from './layout-gap';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('layout-gap directive', () => {
   let fixture: ComponentFixture<any>;
@@ -50,10 +104,7 @@ describe('layout-gap directive', () => {
   let platformId: object;
   let mediaController: MockMatchMedia;
   const createTestComponent = (template: string, styles?: any) => {
-    fixture = makeCreateTestComponent(() => TestLayoutGapComponent)(
-      template,
-      styles,
-    );
+    fixture = overrideTestComponent(TestLayoutGapComponent, template, styles);
     inject(
       [MatchMedia, StyleUtils, PLATFORM_ID],
       (
@@ -105,7 +156,13 @@ describe('layout-gap directive', () => {
             </div>
         `;
     createTestComponent(template);
-    expectNativeEl(fixture).toHaveStyle({ gap }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { gap },
+      styler,
+      true,
+      true,
+    );
   }
 
   describe('with static features', () => {
@@ -118,7 +175,13 @@ describe('layout-gap directive', () => {
               </div>
           `;
       createTestComponent(template);
-      expectNativeEl(fixture).toHaveStyle({ gap: '13px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '13px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should set the gap on the container even with a single child', () => {
@@ -128,7 +191,13 @@ describe('layout-gap directive', () => {
               </div>
           `;
       createTestComponent(template);
-      expectNativeEl(fixture).toHaveStyle({ gap: '13px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '13px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should apply the multiplier to the gap value', () => {
@@ -139,7 +208,13 @@ describe('layout-gap directive', () => {
               </div>
           `;
       createTestComponent(template);
-      expectNativeEl(fixture).toHaveStyle({ gap: '52px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '52px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should add the default unit when the gap value has no unit', () => {
@@ -150,7 +225,13 @@ describe('layout-gap directive', () => {
               </div>
           `;
       createTestComponent(template);
-      expectNativeEl(fixture).toHaveStyle({ gap: '13px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '13px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should support a two-value (row/column) gap', () => {
@@ -161,7 +242,13 @@ describe('layout-gap directive', () => {
               </div>
           `;
       createTestComponent(template);
-      expectNativeEl(fixture).toHaveStyle({ gap: '13px 24px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '13px 24px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should set the gap for a row layout', () => {
@@ -186,7 +273,13 @@ describe('layout-gap directive', () => {
         </div>
       `;
       createTestComponent(template);
-      expectNativeEl(fixture).toHaveStyle({ gap: '13px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '13px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should apply the multiplier with the grid suffix', () => {
@@ -197,7 +290,13 @@ describe('layout-gap directive', () => {
         </div>
       `;
       createTestComponent(template);
-      expectNativeEl(fixture).toHaveStyle({ gap: '52px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '52px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should support two values with the grid suffix', () => {
@@ -208,7 +307,13 @@ describe('layout-gap directive', () => {
         </div>
       `;
       createTestComponent(template);
-      expectNativeEl(fixture).toHaveStyle({ gap: '13px 12px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '13px 12px' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 
@@ -221,13 +326,31 @@ describe('layout-gap directive', () => {
         </div>
       `;
       createTestComponent(template);
-      expectNativeEl(fixture).toHaveStyle({ gap: '8px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '8px' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle({ gap: '16px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '16px' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('lg');
-      expectNativeEl(fixture).toHaveStyle({ gap: '8px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '8px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should clear the gap when a breakpoint-only value deactivates', () => {
@@ -239,13 +362,31 @@ describe('layout-gap directive', () => {
       `;
       createTestComponent(template);
       mediaController.activate('sm');
-      expectNativeEl(fixture).not.toHaveStyle({ gap: '*' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '*' },
+        styler,
+        true,
+        false,
+      );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle({ gap: '24px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '24px' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('sm');
-      expectNativeEl(fixture).not.toHaveStyle({ gap: '*' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { gap: '*' },
+        styler,
+        true,
+        false,
+      );
     });
   });
 
@@ -294,7 +435,13 @@ describe('layout-gap directive', () => {
           <div fxFlex></div>
         </div>
       `);
-      expectNativeEl(fixture).toHaveStyle({ 'margin-top': '12px' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { 'margin-top': '12px' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 });

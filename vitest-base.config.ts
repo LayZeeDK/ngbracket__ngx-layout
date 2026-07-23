@@ -17,12 +17,6 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: '@ngbracket/ngx-layout/_private-utils/testing',
-        replacement: workspacePath(
-          './projects/libs/flex-layout/_private-utils/testing',
-        ),
-      },
-      {
         find: '@ngbracket/ngx-layout/_private-utils',
         replacement: workspacePath(
           './projects/libs/flex-layout/_private-utils',

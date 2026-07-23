@@ -2,13 +2,12 @@
   "compileOnSave": false,
   "compilerOptions": {
     "paths": {
-      "@angular/core/rxjs-interop": ["node_modules/@angular/core/types/rxjs-interop.d.ts"],
+      "@angular/core/rxjs-interop": [
+        "node_modules/@angular/core/types/rxjs-interop.d.ts"
+      ],
       "@ngbracket/ngx-layout": ["projects/libs/flex-layout/public-api.ts"],
       "@ngbracket/ngx-layout/_private-utils": [
         "projects/libs/flex-layout/_private-utils/index.ts"
-      ],
-      "@ngbracket/ngx-layout/_private-utils/testing": [
-        "projects/libs/flex-layout/_private-utils/testing/index.ts"
       ],
       "@ngbracket/ngx-layout/core": [
         "projects/libs/flex-layout/core/public-api.ts"

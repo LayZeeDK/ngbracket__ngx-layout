@@ -12,6 +12,7 @@ import {
   Injectable,
   PLATFORM_ID,
   ChangeDetectionStrategy,
+  Type,
 } from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import { FlexLayoutModule } from '@ngbracket/ngx-layout';
@@ -28,12 +29,64 @@ import {
   FlexModule,
   FlexOffsetStyleBuilder,
 } from '@ngbracket/ngx-layout/flex';
-import {
-  expectEl,
-  expectNativeEl,
-  makeCreateTestComponent,
-  queryFor,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
+
+import { By } from '@angular/platform-browser';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('flex-offset directive', () => {
   let fixture: ComponentFixture<any>;
@@ -44,7 +97,7 @@ describe('flex-offset directive', () => {
   let styler: StyleUtils;
   let platformId: Object;
   let componentWithTemplate = (template: string) => {
-    fixture = makeCreateTestComponent(() => TestFlexComponent)(template);
+    fixture = overrideTestComponent(TestFlexComponent, template);
 
     inject(
       [StyleUtils, PLATFORM_ID],
@@ -83,8 +136,20 @@ describe('flex-offset directive', () => {
       fixture.detectChanges();
 
       let dom = fixture.debugElement.children[0];
-      expectEl(dom).toHaveStyle({ 'margin-left': '32px' }, styler);
-      expectEl(dom).toHaveStyle({ flex: '1 1 0%' }, styler);
+      expectElementStyles(
+        dom.nativeElement,
+        { 'margin-left': '32px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        dom.nativeElement,
+        { flex: '1 1 0%' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should add correct styles for default `fxFlexOffset` usage w/ mulitplier', () => {
@@ -92,19 +157,34 @@ describe('flex-offset directive', () => {
       fixture.detectChanges();
 
       let dom = fixture.debugElement.children[0];
-      expectEl(dom).toHaveStyle({ 'margin-left': '32px' }, styler);
-      expectEl(dom).toHaveStyle({ flex: '1 1 0%' }, styler);
+      expectElementStyles(
+        dom.nativeElement,
+        { 'margin-left': '32px' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        dom.nativeElement,
+        { flex: '1 1 0%' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should work with percentage values', () => {
       componentWithTemplate(`<div fxFlexOffset='17' fxFlex='37'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           flex: '1 1 100%',
           'box-sizing': 'border-box',
           'margin-left': '17%',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -115,15 +195,24 @@ describe('flex-offset directive', () => {
         </div>
       `);
       fixture.detectChanges();
-      let parent = queryFor(fixture, '.test')[0];
-      let element = queryFor(fixture, '[fxFlex]')[0];
+      let parent = fixture.debugElement.queryAll(By.css('.test'))[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
 
       // parent flex-direction found with 'column' with child height styles
-      expectEl(parent).toHaveStyle(
+      expectElementStyles(
+        parent.nativeElement,
         { 'flex-direction': 'column', display: 'flex' },
         styler,
+        true,
+        true,
       );
-      expectEl(element).toHaveStyle({ 'margin-top': '17px' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'margin-top': '17px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should CSS stylesheet and not inject flex-direction on parent', () => {
@@ -137,17 +226,26 @@ describe('flex-offset directive', () => {
       `);
 
       fixture.detectChanges();
-      let parent = queryFor(fixture, '.test')[0];
-      let element = queryFor(fixture, '[fxFlex]')[0];
+      let parent = fixture.debugElement.queryAll(By.css('.test'))[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
 
       // TODO(CaerusKaru): Domino is unable to detect these styles properly
       if (!isPlatformServer(platformId)) {
         // parent flex-direction found with 'column' with child height styles
-        expectEl(parent).toHaveStyle(
+        expectElementStyles(
+          parent.nativeElement,
           { 'flex-direction': 'column', display: 'flex' },
           styler,
+          true,
+          true,
         );
-        expectEl(element).toHaveStyle({ 'margin-top': '41px' }, styler);
+        expectElementStyles(
+          element.nativeElement,
+          { 'margin-top': '41px' },
+          styler,
+          true,
+          true,
+        );
       }
     });
 
@@ -160,12 +258,24 @@ describe('flex-offset directive', () => {
         </div>
       `);
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      let parent = queryFor(fixture, '.parent')[0];
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      let parent = fixture.debugElement.queryAll(By.css('.parent'))[0];
 
       // parent flex-direction found with 'column'; set child with height styles
-      expectEl(element).toHaveStyle({ 'margin-top': '21%' }, styler);
-      expectEl(parent).toHaveStyle({ 'flex-direction': 'column' }, styler);
+      expectElementStyles(
+        element.nativeElement,
+        { 'margin-top': '21%' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        parent.nativeElement,
+        { 'flex-direction': 'column' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should ignore fxLayout settings on same element', () => {
@@ -173,13 +283,16 @@ describe('flex-offset directive', () => {
           <div fxLayout='column' fxFlex='37%' fxFlexOffset='52px' >
           </div>
         `);
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
           flex: '1 1 100%',
           'margin-left': '52px',
         },
         styler,
+        true,
+        false,
       );
     });
 
@@ -192,8 +305,14 @@ describe('flex-offset directive', () => {
       `);
       fixture.detectChanges();
 
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ 'margin-right': '17px' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { 'margin-right': '17px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should set margin-right for rtl layouts on documentElement', () => {
@@ -205,8 +324,14 @@ describe('flex-offset directive', () => {
       `);
       fixture.detectChanges();
 
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ 'margin-right': '17px' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { 'margin-right': '17px' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should set margin-left for ltr layouts', () => {
@@ -217,8 +342,14 @@ describe('flex-offset directive', () => {
       `);
       fixture.detectChanges();
 
-      let element = queryFor(fixture, '[fxFlex]')[0];
-      expectEl(element).toHaveStyle({ 'margin-left': '17px' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlex]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { 'margin-left': '17px' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 
@@ -251,8 +382,14 @@ describe('flex-offset directive', () => {
         </div>
       `);
       fixture.detectChanges();
-      let element = queryFor(fixture, '[fxFlexOffset]')[0];
-      expectEl(element).toHaveStyle({ 'margin-top': '10px' }, styler);
+      let element = fixture.debugElement.queryAll(By.css('[fxFlexOffset]'))[0];
+      expectElementStyles(
+        element.nativeElement,
+        { 'margin-top': '10px' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 });
