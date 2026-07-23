@@ -31,6 +31,7 @@ describe('grid auto parent directive', () => {
   let styler: StyleUtils;
   let mediaController: MockMatchMedia;
   let platform: Platform;
+  let rowDenseGridAutoFlow: string;
   let createTestComponent = (template: string, styles?: any) => {
     fixture = makeCreateTestComponent(() => TestGridAutoComponent)(
       template,
@@ -46,6 +47,11 @@ describe('grid auto parent directive', () => {
         styler = _styler;
         mediaController = _matchMedia;
         platform = _platform;
+
+        const isJsdom = navigator.userAgent.includes('jsdom');
+        const isWebKitOnly = platform.WEBKIT && !platform.BLINK;
+
+        rowDenseGridAutoFlow = isJsdom || isWebKitOnly ? 'row dense' : 'dense';
       },
     )();
   };
@@ -208,7 +214,7 @@ describe('grid auto parent directive', () => {
       expectNativeEl(fixture).toHaveStyle(
         {
           display: 'grid',
-          'grid-auto-flow': 'row dense',
+          'grid-auto-flow': rowDenseGridAutoFlow,
         },
         styler,
       );
@@ -227,7 +233,7 @@ describe('grid auto parent directive', () => {
       expectNativeEl(fixture).toHaveStyle(
         {
           display: 'grid',
-          'grid-auto-flow': 'row dense',
+          'grid-auto-flow': rowDenseGridAutoFlow,
         },
         styler,
       );

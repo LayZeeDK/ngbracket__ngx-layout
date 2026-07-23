@@ -422,6 +422,8 @@ describe('flex directive', () => {
         styler,
       );
 
+      const isJsdom = navigator.userAgent.includes('jsdom');
+
       if (platform.BLINK) {
         expectEl(element).toHaveStyle(
           {
@@ -430,7 +432,7 @@ describe('flex directive', () => {
           },
           styler,
         );
-      } else if (false) {
+      } else if (platform.FIREFOX) {
         expectEl(element).toHaveStyle(
           {
             flex: '1 1 1e-9px',
@@ -438,7 +440,10 @@ describe('flex directive', () => {
           },
           styler,
         );
-      } else if (platform.EDGE) {
+      } else if (
+        !isJsdom &&
+        (platform.EDGE || (platform.WEBKIT && !platform.BLINK))
+      ) {
         expectEl(element).toHaveStyle(
           {
             flex: '1 1 0px',
