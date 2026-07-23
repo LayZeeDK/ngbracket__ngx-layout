@@ -6,7 +6,12 @@
  * found in the LICENSE file at https://angular.io/license
  */
 import { CommonModule, isPlatformServer } from '@angular/common';
-import { Component, PLATFORM_ID, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  PLATFORM_ID,
+  ChangeDetectionStrategy,
+  Type,
+} from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import {
   ɵMatchMedia as MatchMedia,
@@ -16,14 +21,65 @@ import {
   StyleUtils,
 } from '@ngbracket/ngx-layout/core';
 
-import {
-  _dom as _,
-  expectEl,
-  makeCreateTestComponent,
-  queryFor,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
 import { FlexLayoutModule } from '../../module';
 import { ImgSrcDirective } from '@ngbracket/ngx-layout/extended';
+import { By } from '@angular/platform-browser';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 const SRC_URLS = {
   xs: [
@@ -60,7 +116,7 @@ describe('img-src directive', () => {
   let styler: StyleUtils;
 
   let componentWithTemplate = (template: string) => {
-    fixture = makeCreateTestComponent(() => TestSrcComponent)(template);
+    fixture = overrideTestComponent(TestSrcComponent, template);
 
     inject(
       [MatchMedia, PLATFORM_ID, StyleUtils],
@@ -93,58 +149,62 @@ describe('img-src directive', () => {
       componentWithTemplate(`
         <img src="${url}">
       `);
-      const img = queryFor(fixture, 'img')[0].nativeElement;
+      const img = fixture.debugElement.queryAll(By.css('img'))[0].nativeElement;
 
       fixture.detectChanges();
-      expect(_.getAttribute(img, 'src')).toEqual(url);
+      expect(img.getAttribute('src')).toEqual(url);
     });
 
     it('should work with empty src attributes', () => {
       componentWithTemplate(`
         <img src="">
       `);
-      const img = queryFor(fixture, 'img')[0].nativeElement;
+      const img = fixture.debugElement.queryAll(By.css('img'))[0].nativeElement;
 
       fixture.detectChanges();
-      expect(img).toHaveAttributes({
-        src: '',
-      });
+      expect(img.getAttribute('src')).toBe('');
     });
 
     it('should work standard input bindings', () => {
       componentWithTemplate(`
         <img [src]="defaultSrc" [src.xs]="xsSrc">
       `);
-      const img = queryFor(fixture, 'img')[0];
+      const img = fixture.debugElement.queryAll(By.css('img'))[0];
       const imgEl = img.nativeElement;
 
       fixture.detectChanges();
       if (isPlatformServer(platformId)) {
-        expectEl(img).toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: 'url(https://dummyimage.com/300x300/c72538/ffffff.png)',
           },
           styler,
+          true,
+          true,
         );
 
         let url = 'https://dummyimage.com/700x400/258cc7/fff.png';
         fixture.componentInstance.defaultSrc = url;
         fixture.detectChanges();
-        expectEl(img).toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(${url})`,
           },
           styler,
+          true,
+          true,
         );
       } else {
-        expect(imgEl).toHaveAttributes({
-          src: 'https://dummyimage.com/300x300/c72538/ffffff.png',
-        });
+        expect(imgEl.getAttribute('src')).toBe(
+          'https://dummyimage.com/300x300/c72538/ffffff.png',
+        );
 
         let url = 'https://dummyimage.com/700x400/258cc7/fff.png';
         fixture.componentInstance.defaultSrc = url;
         fixture.detectChanges();
-        expect(imgEl).toHaveAttributes({ src: url });
+        expect(imgEl.getAttribute('src')).toBe(url);
       }
     });
 
@@ -153,11 +213,9 @@ describe('img-src directive', () => {
         <img src>
       `);
 
-      const img = queryFor(fixture, 'img')[0].nativeElement;
+      const img = fixture.debugElement.queryAll(By.css('img'))[0].nativeElement;
       fixture.detectChanges();
-      expect(img).toHaveAttributes({
-        src: '',
-      });
+      expect(img.getAttribute('src')).toBe('');
     });
 
     it('should only work with "<img>" elements.', () => {
@@ -165,11 +223,10 @@ describe('img-src directive', () => {
         <iframe src.xs="none.png" >
       `);
 
-      const img = queryFor(fixture, 'iframe')[0].nativeElement;
+      const img = fixture.debugElement.queryAll(By.css('iframe'))[0]
+        .nativeElement;
       fixture.detectChanges();
-      expect(img).not.toHaveAttributes({
-        src: '',
-      });
+      expect(img.getAttribute('src')).not.toBe('');
     });
 
     it('should not replace src on the server', () => {
@@ -178,13 +235,16 @@ describe('img-src directive', () => {
           <img src="https://dummyimage.com/300x300/c72538/ffffff.png">
         `);
 
-        const img = queryFor(fixture, 'img')[0];
+        const img = fixture.debugElement.queryAll(By.css('img'))[0];
         fixture.detectChanges();
-        expectEl(img).not.toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: 'url(https://dummyimage.com/300x300/c72538/ffffff.png)',
           },
           styler,
+          true,
+          false,
         );
       }
     });
@@ -198,22 +258,28 @@ describe('img-src directive', () => {
         `);
         fixture.detectChanges();
 
-        const img = queryFor(fixture, 'img')[0];
+        const img = fixture.debugElement.queryAll(By.css('img'))[0];
 
-        expectEl(img).toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(https://dummyimage.com/300x300/c72538/ffffff.png)`,
           },
           styler,
+          true,
+          true,
         );
 
         mediaController.activate('md');
         fixture.detectChanges();
-        expectEl(img).toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(${SRC_URLS['md'][0]})`,
           },
           styler,
+          true,
+          true,
         );
       }
     });
@@ -225,40 +291,42 @@ describe('img-src directive', () => {
       `);
       fixture.detectChanges();
 
-      let img = queryFor(fixture, 'img')[0];
+      let img = fixture.debugElement.queryAll(By.css('img'))[0];
       let imgEl = img.nativeElement;
 
       mediaController.activate('md');
       fixture.detectChanges();
       expect(imgEl).toBeDefined();
       if (isPlatformServer(platformId)) {
-        expectEl(img).toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(${SRC_URLS['md'][0]})`,
           },
           styler,
+          true,
+          true,
         );
 
         // When activating an unused breakpoint, fallback to default [src] value
         mediaController.activate('xl');
         fixture.detectChanges();
-        expectEl(img).toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(${SRC_URLS['xs'][0]})`,
           },
           styler,
+          true,
+          true,
         );
       } else {
-        expect(imgEl).toHaveAttributes({
-          src: SRC_URLS['md'][0],
-        });
+        expect(imgEl.getAttribute('src')).toBe(SRC_URLS['md'][0]);
 
         // When activating an unused breakpoint, fallback to default [src] value
         mediaController.activate('xl');
         fixture.detectChanges();
-        expect(imgEl).toHaveAttributes({
-          src: SRC_URLS['xs'][0],
-        });
+        expect(imgEl.getAttribute('src')).toBe(SRC_URLS['xs'][0]);
       }
     });
 
@@ -270,50 +338,53 @@ describe('img-src directive', () => {
       `);
       fixture.detectChanges();
 
-      let img = queryFor(fixture, 'img')[0];
+      let img = fixture.debugElement.queryAll(By.css('img'))[0];
       let imgEl = img.nativeElement;
       expect(imgEl).toBeDefined();
       if (isPlatformServer(platformId)) {
-        expectEl(img).toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(${defaultSrc})`,
           },
           styler,
+          true,
+          true,
         );
 
         mediaController.activate('xs');
         fixture.detectChanges();
-        expectEl(img).toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(${xsSrc})`,
           },
           styler,
+          true,
+          true,
         );
 
         mediaController.activate('lg');
         fixture.detectChanges();
-        expectEl(img).toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(${defaultSrc})`,
           },
           styler,
+          true,
+          true,
         );
       } else {
-        expect(imgEl).toHaveAttributes({
-          src: defaultSrc,
-        });
+        expect(imgEl.getAttribute('src')).toBe(defaultSrc);
 
         mediaController.activate('xs');
         fixture.detectChanges();
-        expect(imgEl).toHaveAttributes({
-          src: xsSrc,
-        });
+        expect(imgEl.getAttribute('src')).toBe(xsSrc);
 
         mediaController.activate('lg');
         fixture.detectChanges();
-        expect(imgEl).toHaveAttributes({
-          src: defaultSrc,
-        });
+        expect(imgEl.getAttribute('src')).toBe(defaultSrc);
       }
     });
 
@@ -325,43 +396,41 @@ describe('img-src directive', () => {
       mediaController.activate('md');
       fixture.detectChanges();
 
-      let img = queryFor(fixture, 'img')[0];
+      let img = fixture.debugElement.queryAll(By.css('img'))[0];
       let imgEl = img.nativeElement;
       expect(imgEl).toBeDefined();
       if (isPlatformServer(platformId)) {
-        expect(imgEl).toHaveAttributes({
-          src: '',
-        });
-        expectEl(img).toHaveStyle(
+        expect(imgEl.getAttribute('src')).toBe('');
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(${SRC_URLS['md'][0]})`,
           },
           styler,
+          true,
+          true,
         );
 
         // When activating an unused breakpoint, fallback to default [src] value
         mediaController.activate('xl');
         fixture.detectChanges();
-        expectEl(img).not.toHaveStyle(
+        expectElementStyles(
+          img.nativeElement,
           {
             content: `url(${SRC_URLS['md'][0]})`,
           },
           styler,
+          true,
+          false,
         );
-        expect(imgEl).toHaveAttributes({
-          src: '',
-        });
+        expect(imgEl.getAttribute('src')).toBe('');
       } else {
-        expect(imgEl).toHaveAttributes({
-          src: SRC_URLS['md'][0],
-        });
+        expect(imgEl.getAttribute('src')).toBe(SRC_URLS['md'][0]);
 
         // When activating an unused breakpoint, fallback to default [src] value
         mediaController.activate('xl');
         fixture.detectChanges();
-        expect(imgEl).toHaveAttributes({
-          src: '',
-        });
+        expect(imgEl.getAttribute('src')).toBe('');
       }
     });
   });

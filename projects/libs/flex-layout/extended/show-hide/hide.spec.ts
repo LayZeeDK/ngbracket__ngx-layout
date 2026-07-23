@@ -6,7 +6,7 @@
  * found in the LICENSE file at https://angular.io/license
  */
 import { CommonModule } from '@angular/common';
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, Type } from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import {
   ɵMatchMedia as MatchMedia,
@@ -17,12 +17,6 @@ import {
   StyleUtils,
 } from '@ngbracket/ngx-layout/core';
 
-import {
-  expectNativeEl,
-  makeCreateTestComponent,
-  NgMatchers,
-  queryFor,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
 import { FlexLayoutModule } from '../../module';
 import { ShowHideDirective } from '@ngbracket/ngx-layout/extended';
 import {
@@ -30,6 +24,63 @@ import {
   LayoutAlignDirective,
   LayoutDirective,
 } from '@ngbracket/ngx-layout/flex';
+import { By } from '@angular/platform-browser';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('hide directive', () => {
   let fixture: ComponentFixture<any>;
@@ -37,7 +88,7 @@ describe('hide directive', () => {
   let styler: StyleUtils;
 
   const createTestComponent = (template: string) => {
-    fixture = makeCreateTestComponent(() => TestHideComponent)(template);
+    fixture = overrideTestComponent(TestHideComponent, template);
 
     // Can only Inject() AFTER TestBed.override(...)
     inject(
@@ -51,20 +102,20 @@ describe('hide directive', () => {
     return fixture;
   };
 
-  const makeExpectWithActivation = (
+  const getElementWithActivation = (
     _fixture: ComponentFixture<any>,
     selector: string,
   ) => {
     fixture = _fixture;
-    return (alias?: string): NgMatchers => {
+    return (alias?: string): HTMLElement => {
       if (alias) {
         mediaController.activate(alias);
       }
       fixture.detectChanges();
 
-      const nodes = queryFor(fixture, selector);
+      const nodes = fixture.debugElement.queryAll(By.css(selector));
       expect(nodes.length).toEqual(1);
-      return expect(nodes[0].nativeElement);
+      return nodes[0].nativeElement;
     };
   };
 
@@ -86,57 +137,102 @@ describe('hide directive', () => {
   describe('without `responsive` features', () => {
     it('should initial with component not visible as default', () => {
       createTestComponent(`<div fxHide></div>`);
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should initial with component visible when set to `false`', () => {
       createTestComponent(`<div fxHide="false"></div>`);
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
     });
 
     it('should initial with component visible when set to `0`', () => {
       createTestComponent(`<div [fxHide]="isVisible"></div>`);
-      expectNativeEl(fixture, { isVisible: 0 }).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture, { isVisible: 0 }),
         { display: 'none' },
         styler,
+        true,
+        false,
       );
     });
 
     it('should update styles with binding changes', () => {
       createTestComponent(`<div [fxHide]="menuHidden"></div>`);
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
       fixture.componentInstance.toggleMenu();
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
       fixture.componentInstance.toggleMenu();
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should use "block" display style when not explicitly defined', () => {
       createTestComponent(`<button [fxHide]="isHidden"></button>`);
-      expectNativeEl(fixture, { isHidden: true }).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture, { isHidden: true }),
         {
           display: 'none',
         },
         styler,
+        true,
+        true,
       );
 
-      expectNativeEl(fixture, { isHidden: false }).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture, { isHidden: false }),
         {
           display: 'none',
         },
         styler,
+        true,
+        false,
       );
     });
 
     it('should use "flex" display style when the element also has an fxLayout', () => {
       createTestComponent(`<div fxLayout [fxHide]="isHidden"></div>`);
-      expectNativeEl(fixture, { isHidden: true }).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture, { isHidden: true }),
         { display: 'none' },
         styler,
+        true,
+        true,
       );
-      expectNativeEl(fixture, { isHidden: false }).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture, { isHidden: false }),
         { display: 'none' },
         styler,
+        true,
+        false,
       );
     });
 
@@ -144,9 +240,21 @@ describe('hide directive', () => {
       createTestComponent(
         `<div fxLayout fxLayoutAlign="start center" fxHide.xs></div>`,
       );
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 
@@ -154,41 +262,95 @@ describe('hide directive', () => {
     it('should show on `xs` viewports only when the default is included', () => {
       createTestComponent(`<div fxHide="" fxHide.xs="false"></div>`);
 
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
       mediaController.activate('xs');
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should preserve display and update only on activated mediaQuery', () => {
       createTestComponent(
         `<div [fxHide.xs]="isHidden" style="display:inline-block"></div>`,
       );
-      expectNativeEl(fixture).toHaveStyle({ display: 'inline-block' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'inline-block' },
+        styler,
+        true,
+        true,
+      );
 
       // should hide with this activation
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
 
       // should reset to original display style
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle({ display: 'inline-block' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'inline-block' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should restore original display when disabled', () => {
       createTestComponent(
         `<div [fxHide.xs]="isHidden" style="display:inline-block"></div>`,
       );
-      expectNativeEl(fixture).toHaveStyle({ display: 'inline-block' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'inline-block' },
+        styler,
+        true,
+        true,
+      );
 
       // should hide with this activation
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
 
       // should reset to original display style
       fixture.componentInstance.isHidden = false;
-      expectNativeEl(fixture).toHaveStyle({ display: 'inline-block' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'inline-block' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should restore original display when the mediaQuery deactivates', () => {
@@ -196,39 +358,93 @@ describe('hide directive', () => {
       createTestComponent(
         `<div [fxHide.xs]="isHidden" style="display:table"></div>`,
       );
-      expectNativeEl(fixture).toHaveStyle(originalDisplay, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        originalDisplay,
+        styler,
+        true,
+        true,
+      );
 
       // should hide with this activation
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
 
       // should reset to original display style
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(originalDisplay, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        originalDisplay,
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should support use of the `media` observable in templates ', () => {
       createTestComponent(`<div [fxHide]="media.isActive('xs')"></div>`);
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
 
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('lg');
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
     });
 
     it('should support use of the `media` observable in adaptive templates ', () => {
       createTestComponent(
         `<div fxHide="false" [fxHide.md]="media.isActive('xs')"></div>`,
       );
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
 
       mediaController.activate('xs');
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
     });
 
     it('should hide when used with fxLayout and the ".md" breakpoint activates', () => {
@@ -247,13 +463,25 @@ describe('hide directive', () => {
             </div>
           </div>
         `;
-      const expectActivation: any = makeExpectWithActivation(
+      const getActivatedElement = getElementWithActivation(
         createTestComponent(template),
         '.hideOnMd',
       );
 
-      expectActivation().not.toHaveStyle({ display: 'none' }, styler);
-      expectActivation('md').toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        getActivatedElement(),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
+      expectElementStyles(
+        getActivatedElement('md'),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
     });
 
     it('should restore proper display mode when not hiding', () => {
@@ -262,14 +490,32 @@ describe('hide directive', () => {
                 <span fxHide.xs class="hideOnXs">Label</span>
               </div>
            `;
-      const expectActivation: any = makeExpectWithActivation(
+      const getActivatedElement = getElementWithActivation(
         createTestComponent(template),
         '.hideOnXs',
       );
 
-      expectActivation().not.toHaveStyle({ display: 'none' }, styler);
-      expectActivation('xs').toHaveStyle({ display: 'none' }, styler);
-      expectActivation('md').not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        getActivatedElement(),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
+      expectElementStyles(
+        getActivatedElement('xs'),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        getActivatedElement('md'),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
     });
 
     it('should work with overlapping breakpoint', () => {
@@ -279,15 +525,33 @@ describe('hide directive', () => {
                 <span fxHide.lt-md class="hideOnXs">Label</span>
               </div>
            `;
-      const expectActivation: any = makeExpectWithActivation(
+      const getActivatedElement = getElementWithActivation(
         createTestComponent(template),
         '.hideOnXs',
       );
 
       mediaController.useOverlaps = true;
-      expectActivation().not.toHaveStyle({ display: 'none' }, styler);
-      expectActivation('xs').toHaveStyle({ display: 'none' }, styler);
-      expectActivation('md').not.toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        getActivatedElement(),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
+      expectElementStyles(
+        getActivatedElement('xs'),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
+      expectElementStyles(
+        getActivatedElement('md'),
+        { display: 'none' },
+        styler,
+        true,
+        false,
+      );
     });
   });
 
@@ -300,13 +564,31 @@ describe('hide directive', () => {
         `);
 
       mediaController.useOverlaps = true;
-      expectNativeEl(fixture).toHaveStyle({ display: 'inline-block' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'inline-block' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('print');
-      expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'none' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('sm');
-      expectNativeEl(fixture).toHaveStyle({ display: 'inline-block' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'inline-block' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 
@@ -316,19 +598,49 @@ describe('hide directive', () => {
         This content to be shown ONLY when gt-sm
       </div>
     `);
-    expectNativeEl(fixture).toHaveStyle({ display: 'inline-block' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'inline-block' },
+      styler,
+      true,
+      true,
+    );
 
     mediaController.activate('md', true);
-    expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'none' },
+      styler,
+      true,
+      true,
+    );
 
     mediaController.activate('sm', true);
-    expectNativeEl(fixture).toHaveStyle({ display: 'inline-block' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'inline-block' },
+      styler,
+      true,
+      true,
+    );
 
     mediaController.activate('xs', true);
-    expectNativeEl(fixture).toHaveStyle({ display: 'inline-block' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'inline-block' },
+      styler,
+      true,
+      true,
+    );
 
     mediaController.activate('print', false);
-    expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'none' },
+      styler,
+      true,
+      true,
+    );
   });
 
   it('should support hide and show with fxLayoutAlign', () => {
@@ -338,16 +650,40 @@ describe('hide directive', () => {
            fxHide.print>
       </div>
     `);
-    expectNativeEl(fixture).toHaveStyle({ display: 'flex' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'flex' },
+      styler,
+      true,
+      true,
+    );
 
     mediaController.activate('md', true);
-    expectNativeEl(fixture).toHaveStyle({ display: 'flex' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'flex' },
+      styler,
+      true,
+      true,
+    );
 
     mediaController.activate('print', false);
-    expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'none' },
+      styler,
+      true,
+      true,
+    );
 
     mediaController.activate('xs', true);
-    expectNativeEl(fixture).toHaveStyle({ display: 'flex' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'flex' },
+      styler,
+      true,
+      true,
+    );
   });
 
   it('should support fxHide and fxLayout', () => {
@@ -357,13 +693,31 @@ describe('hide directive', () => {
       </div>
     `);
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'none' },
+      styler,
+      true,
+      true,
+    );
 
     mediaController.activate('sm');
-    expectNativeEl(fixture).not.toHaveStyle({ display: 'none' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'none' },
+      styler,
+      true,
+      false,
+    );
 
     mediaController.activate('xs');
-    expectNativeEl(fixture).toHaveStyle({ display: 'none' }, styler);
+    expectElementStyles(
+      nativeElementFromFixture(fixture),
+      { display: 'none' },
+      styler,
+      true,
+      true,
+    );
   });
 });
 

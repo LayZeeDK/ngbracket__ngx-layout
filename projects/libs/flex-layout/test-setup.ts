@@ -1,5 +1,4 @@
 import '@angular/compiler';
-import './_private-utils/testing/custom-matchers';
 
 // Set up ProxyZone for Vitest — equivalent to what zone.js/testing's jest patch does.
 // This makes fakeAsync() and waitForAsync() work in Vitest.

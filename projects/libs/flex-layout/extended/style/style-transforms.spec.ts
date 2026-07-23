@@ -16,8 +16,7 @@ import {
 } from './style-transforms';
 
 describe('ngStyleUtils', () => {
-  beforeEach(() => {
-  });
+  beforeEach(() => {});
 
   it('should parse a raw string of key:value pairs', () => {
     let list: NgStyleRawList = buildRawList(`
@@ -40,11 +39,13 @@ describe('ngStyleUtils', () => {
     `),
     );
 
-    expect(map).toHaveMap({
-      color: 'red',
-      'font-size': '16px',
-      'background-color': 'rgba(116, 37, 49, 0.72)',
-    });
+    expect(map).toEqual(
+      expect.objectContaining({
+        color: 'red',
+        'font-size': '16px',
+        'background-color': 'rgba(116, 37, 49, 0.72)',
+      }),
+    );
   });
 
   it('should build an iterable map from an Array of key:value strings', () => {
@@ -56,11 +57,13 @@ describe('ngStyleUtils', () => {
     `),
     );
 
-    expect(map).toHaveMap({
-      color: 'red',
-      'font-size': '16px',
-      'background-color': 'rgba(116, 37, 49, 0.72)',
-    });
+    expect(map).toEqual(
+      expect.objectContaining({
+        color: 'red',
+        'font-size': '16px',
+        'background-color': 'rgba(116, 37, 49, 0.72)',
+      }),
+    );
   });
 
   it('should build an iterable map from an Set of key:value pairs', () => {
@@ -71,11 +74,13 @@ describe('ngStyleUtils', () => {
 
     let map: NgStyleMap = buildMapFromSet(customSet);
 
-    expect(map).toHaveMap({
-      color: 'red',
-      'font-size': '16px',
-      'background-color': 'rgba(116, 37, 49, 0.72)',
-    });
+    expect(map).toEqual(
+      expect.objectContaining({
+        color: 'red',
+        'font-size': '16px',
+        'background-color': 'rgba(116, 37, 49, 0.72)',
+      }),
+    );
   });
 
   it('should convert string correctly to key value with URLs', () => {

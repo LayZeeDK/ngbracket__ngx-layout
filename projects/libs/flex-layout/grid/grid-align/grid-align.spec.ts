@@ -7,7 +7,12 @@
  */
 import { Platform } from '@angular/cdk/platform';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  ChangeDetectionStrategy,
+  Type,
+} from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import {
   ɵMatchMedia as MatchMedia,
@@ -17,13 +22,68 @@ import {
   StyleUtils,
 } from '@ngbracket/ngx-layout/core';
 
-import { extendObject } from '@ngbracket/ngx-layout/_private-utils';
 import {
-  expectNativeEl,
-  makeCreateTestComponent,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
+  extendObject,
+  applyCssPrefixes,
+} from '@ngbracket/ngx-layout/_private-utils';
+
 import { FlexLayoutModule } from '../../module';
 import { GridAlignDirective } from '@ngbracket/ngx-layout/grid';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('align directive', () => {
   let fixture: ComponentFixture<any>;
@@ -32,7 +92,7 @@ describe('align directive', () => {
   let shouldRun = true;
   let createTestComponent = (template: string) => {
     shouldRun = true;
-    fixture = makeCreateTestComponent(() => TestAlignComponent)(template);
+    fixture = overrideTestComponent(TestAlignComponent, template);
 
     inject(
       [MatchMedia, StyleUtils, Platform],
@@ -71,9 +131,12 @@ describe('align directive', () => {
         return;
       }
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         { 'justify-self': 'stretch' },
         styler,
+        true,
+        true,
       );
     });
 
@@ -85,9 +148,12 @@ describe('align directive', () => {
           return;
         }
 
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           extendObject({ 'justify-self': 'start' }, COLUMN_DEFAULT),
           styler,
+          true,
+          true,
         );
       });
       it('should add correct styles for `gdGridAlign="center"` usage', () => {
@@ -97,9 +163,12 @@ describe('align directive', () => {
           return;
         }
 
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           extendObject({ 'justify-self': 'center' }, COLUMN_DEFAULT),
           styler,
+          true,
+          true,
         );
       });
       it('should add correct styles for `gdGridAlign="end"` usage', () => {
@@ -109,9 +178,12 @@ describe('align directive', () => {
           return;
         }
 
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           extendObject({ 'justify-self': 'end' }, COLUMN_DEFAULT),
           styler,
+          true,
+          true,
         );
       });
       it('should add correct styles for `gdGridAlign="stretch"` usage', () => {
@@ -121,9 +193,12 @@ describe('align directive', () => {
           return;
         }
 
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           extendObject({ 'justify-self': 'stretch' }, COLUMN_DEFAULT),
           styler,
+          true,
+          true,
         );
       });
       it('should add ignore invalid row-axis values', () => {
@@ -133,9 +208,12 @@ describe('align directive', () => {
           return;
         }
 
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           extendObject({ 'justify-self': 'stretch' }, COLUMN_DEFAULT),
           styler,
+          true,
+          true,
         );
       });
     });
@@ -148,9 +226,12 @@ describe('align directive', () => {
           return;
         }
 
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           extendObject(ROW_DEFAULT, { 'align-self': 'start' }),
           styler,
+          true,
+          true,
         );
       });
       it('should add correct styles for `gdGridAlign="start center"` usage', () => {
@@ -160,9 +241,12 @@ describe('align directive', () => {
           return;
         }
 
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           extendObject(ROW_DEFAULT, { 'align-self': 'center' }),
           styler,
+          true,
+          true,
         );
       });
       it('should add correct styles for `gdGridAlign="start end"` usage', () => {
@@ -172,9 +256,12 @@ describe('align directive', () => {
           return;
         }
 
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           extendObject(ROW_DEFAULT, { 'align-self': 'end' }),
           styler,
+          true,
+          true,
         );
       });
       it('should add ignore invalid column-axis values', () => {
@@ -184,9 +271,12 @@ describe('align directive', () => {
           return;
         }
 
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           extendObject(ROW_DEFAULT, { 'align-self': 'stretch' }),
           styler,
+          true,
+          true,
         );
       });
     });
@@ -200,19 +290,34 @@ describe('align directive', () => {
         }
 
         fixture.componentInstance.alignBy = 'center end';
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             'justify-self': 'center',
             'align-self': 'end',
           },
           styler,
+          true,
+          true,
         );
 
         fixture.componentInstance.alignBy = 'invalid invalid';
-        expectNativeEl(fixture).toHaveStyle(DEFAULT_ALIGNS, styler);
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
+          DEFAULT_ALIGNS,
+          styler,
+          true,
+          true,
+        );
 
         fixture.componentInstance.alignBy = '';
-        expectNativeEl(fixture).toHaveStyle(DEFAULT_ALIGNS, styler);
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
+          DEFAULT_ALIGNS,
+          styler,
+          true,
+          true,
+        );
       });
     });
   });
@@ -227,12 +332,15 @@ describe('align directive', () => {
 
       mediaController.activate('md');
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'center',
           'align-self': 'center',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -245,22 +353,28 @@ describe('align directive', () => {
         return;
       }
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'center',
           'align-self': 'center',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('md');
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'end',
           'align-self': 'stretch',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -276,32 +390,41 @@ describe('align directive', () => {
         return;
       }
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'center',
           'align-self': 'stretch',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('md');
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'end',
           'align-self': 'stretch',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('xs');
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'center',
           'align-self': 'stretch',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -320,53 +443,71 @@ describe('align directive', () => {
 
       mediaController.useOverlaps = true;
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'start',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'start',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'center',
         },
         styler,
+        true,
+        true,
       );
 
       // Should fallback to value for 'gt-xs' or default
       mediaController.activate('lg', true);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'end',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('xs');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'start',
         },
         styler,
+        true,
+        true,
       );
 
       // Should fallback to value for 'gt-xs' or default
       mediaController.activate('xl', true);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'justify-self': 'end',
         },
         styler,
+        true,
+        true,
       );
     });
   });

@@ -7,7 +7,7 @@
  */
 import { Platform } from '@angular/cdk/platform';
 import { CommonModule } from '@angular/common';
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, Type } from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import {
   ɵMatchMedia as MatchMedia,
@@ -17,18 +17,68 @@ import {
   StyleUtils,
 } from '@ngbracket/ngx-layout/core';
 
-import {
-  expectEl,
-  expectNativeEl,
-  makeCreateTestComponent,
-  queryFor,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
-
 import { GridModule } from '../module';
 import {
   GridAreaDirective,
   GridAutoDirective,
 } from '@ngbracket/ngx-layout/grid';
+import { By } from '@angular/platform-browser';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('grid area child directive', () => {
   let fixture: ComponentFixture<any>;
@@ -38,10 +88,7 @@ describe('grid area child directive', () => {
   let shouldRun = true;
   let createTestComponent = (template: string, styles?: any) => {
     shouldRun = true;
-    fixture = makeCreateTestComponent(() => TestGridAreaComponent)(
-      template,
-      styles,
-    );
+    fixture = overrideTestComponent(TestGridAreaComponent, template, styles);
     inject(
       [StyleUtils, MatchMedia, Platform],
       (
@@ -89,10 +136,11 @@ describe('grid area child directive', () => {
 
       fixture.detectChanges();
 
-      let nodes = queryFor(fixture, '[gdArea]');
+      let nodes = fixture.debugElement.queryAll(By.css('[gdArea]'));
       expect(nodes.length).toBe(3);
       if (false) {
-        expectEl(nodes[1]).toHaveStyle(
+        expectElementStyles(
+          nodes[1].nativeElement,
           {
             'grid-row-start': 'grace',
             'grid-row-end': 'grace',
@@ -100,6 +148,8 @@ describe('grid area child directive', () => {
             'grid-column-end': 'sarah',
           },
           styler,
+          true,
+          true,
         );
       } else {
         let areaStyles = styler.lookupStyle(
@@ -124,7 +174,8 @@ describe('grid area child directive', () => {
       }
 
       if (false) {
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             'grid-row-start': 'sidebar',
             'grid-row-end': 'sidebar',
@@ -132,6 +183,8 @@ describe('grid area child directive', () => {
             'grid-column-end': 'sidebar',
           },
           styler,
+          true,
+          true,
         );
       } else {
         fixture.detectChanges();
@@ -148,7 +201,8 @@ describe('grid area child directive', () => {
       fixture.componentInstance.area = 'header';
 
       if (false) {
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             'grid-row-start': 'header',
             'grid-row-end': 'header',
@@ -156,6 +210,8 @@ describe('grid area child directive', () => {
             'grid-column-end': 'header',
           },
           styler,
+          true,
+          true,
         );
       } else {
         fixture.detectChanges();
@@ -183,7 +239,8 @@ describe('grid area child directive', () => {
       }
 
       if (false) {
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             'grid-row-start': 'sidebar',
             'grid-row-end': 'sidebar',
@@ -191,6 +248,8 @@ describe('grid area child directive', () => {
             'grid-column-end': 'sidebar',
           },
           styler,
+          true,
+          true,
         );
       } else {
         fixture.detectChanges();
@@ -206,7 +265,8 @@ describe('grid area child directive', () => {
 
       mediaController.activate('xs');
       if (false) {
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             'grid-row-start': 'footer',
             'grid-row-end': 'footer',
@@ -214,6 +274,8 @@ describe('grid area child directive', () => {
             'grid-column-end': 'footer',
           },
           styler,
+          true,
+          true,
         );
       } else {
         let areaStyles = styler.lookupStyle(
@@ -228,7 +290,8 @@ describe('grid area child directive', () => {
 
       mediaController.activate('md');
       if (false) {
-        expectNativeEl(fixture).toHaveStyle(
+        expectElementStyles(
+          nativeElementFromFixture(fixture),
           {
             'grid-row-start': 'sidebar',
             'grid-row-end': 'sidebar',
@@ -236,6 +299,8 @@ describe('grid area child directive', () => {
             'grid-column-end': 'sidebar',
           },
           styler,
+          true,
+          true,
         );
       } else {
         let areaStyles = styler.lookupStyle(

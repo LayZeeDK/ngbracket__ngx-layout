@@ -11,6 +11,7 @@ import {
   Injectable,
   OnInit,
   ChangeDetectionStrategy,
+  Type,
 } from '@angular/core';
 import { ComponentFixture, inject, TestBed } from '@angular/core/testing';
 import { FlexLayoutModule } from '@ngbracket/ngx-layout';
@@ -27,19 +28,71 @@ import {
   LayoutDirective,
   LayoutStyleBuilder,
 } from '@ngbracket/ngx-layout/flex';
-import {
-  expectEl,
-  expectNativeEl,
-  makeCreateTestComponent,
-  queryFor,
-} from '@ngbracket/ngx-layout/_private-utils/testing';
+
+import { By } from '@angular/platform-browser';
+import { applyCssPrefixes } from '@ngbracket/ngx-layout/_private-utils';
+
+type StyleExpectation = Record<string, string> | string;
+
+function nativeElementFromFixture(
+  fixture: ComponentFixture<any>,
+  instanceOptions?: object,
+): HTMLElement {
+  Object.assign(fixture.componentInstance, instanceOptions || {});
+  fixture.detectChanges();
+
+  return fixture.debugElement.children[0].nativeElement;
+}
+
+function expectElementStyles(
+  element: HTMLElement,
+  styles: StyleExpectation,
+  styler: StyleUtils,
+  inlineOnly: boolean,
+  expected: boolean,
+): void {
+  const styleMap = typeof styles === 'string' ? { [styles]: '' } : styles;
+
+  let allStylesMatch = Object.keys(styleMap).length !== 0;
+
+  for (const [property, value] of Object.entries(styleMap)) {
+    const actual = styler.lookupStyle(element, property, inlineOnly);
+    const prefixedStyles = applyCssPrefixes({ [property]: value });
+    const hasStyle =
+      value === '*'
+        ? actual !== ''
+        : actual === value ||
+          Object.entries(prefixedStyles).some(
+            ([prefixedProperty, prefixedValue]) =>
+              styler.lookupStyle(element, prefixedProperty, inlineOnly) ===
+              prefixedValue,
+          );
+
+    allStylesMatch = allStylesMatch && hasStyle;
+  }
+
+  expect(allStylesMatch).toBe(expected);
+}
+
+function overrideTestComponent<T>(
+  component: Type<T>,
+  template: string,
+  styles: string[] = [],
+): ComponentFixture<T> {
+  return TestBed.overrideComponent(component, {
+    set: {
+      template,
+      styles,
+    },
+  }).createComponent(component);
+}
 
 describe('layout directive', () => {
   let fixture: ComponentFixture<any>;
   let mediaController: MockMatchMedia;
   let styler: StyleUtils;
   let createTestComponent = (template: string) => {
-    fixture = makeCreateTestComponent(() => TestLayoutComponent)(template);
+    fixture = overrideTestComponent(TestLayoutComponent, template);
 
     inject(
       [MatchMedia, StyleUtils],
@@ -67,40 +120,50 @@ describe('layout directive', () => {
   describe('with static features', () => {
     it('should add correct styles for default `fxLayout` usage', () => {
       createTestComponent(`<div fxLayout></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'flex',
           'flex-direction': 'row',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should add correct styles for `fxLayout="row"` usage', () => {
       createTestComponent(`<div fxLayout='row'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'flex',
           'flex-direction': 'row',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should not override pre-existing styles', () => {
       createTestComponent(`<div fxLayout style="display: none;"></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'none',
           'flex-direction': 'row',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should add correct styles for `fxLayout="row wrap"` usage', () => {
       createTestComponent(`<div fxLayout='row wrap'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'flex',
           'flex-direction': 'row',
@@ -108,67 +171,87 @@ describe('layout directive', () => {
           'flex-wrap': 'wrap',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should add correct styles for `fxLayout="column"` usage', () => {
       createTestComponent(`<div fxLayout='column'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'flex',
           'flex-direction': 'column',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should add correct styles for binding `[fxLayout]="direction"` usage', () => {
       createTestComponent(`<div [fxLayout]='direction'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'flex',
           'flex-direction': 'column',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should use default flex-direction for invalid value `fxLayout="invalid"` usage', () => {
       createTestComponent(`<div fxLayout='invalid'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should use default flex-direction for invalid binding value `[fxLayout]="direction"` usage', () => {
       // tslint:disable-line:max-line-length
       createTestComponent(`<div [fxLayout]='direction'></div>`);
       fixture.componentInstance.direction = 'invalid';
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should use update style with dynamic value changes `[fxLayout]="direction"` usage', () => {
       createTestComponent(`<div [fxLayout]='direction'></div>`);
 
       fixture.componentInstance.direction = 'invalid';
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
 
       fixture.componentInstance.direction = 'column';
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -190,11 +273,14 @@ describe('layout directive', () => {
 
       createTestComponent(template);
       fixture.detectChanges();
-      expectEl(queryFor(fixture, selector)[0]).toHaveStyle(
+      expectElementStyles(
+        fixture.debugElement.queryAll(By.css(selector))[0].nativeElement,
         {
           'flex-direction': 'row-reverse',
         },
         styler,
+        true,
+        true,
       );
     });
   });
@@ -202,7 +288,8 @@ describe('layout directive', () => {
   describe('with wrap options', () => {
     it('should recognize valid `wrap` option', () => {
       createTestComponent(`<div fxLayout='row wrap'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'flex',
           'flex-direction': 'row',
@@ -210,36 +297,47 @@ describe('layout directive', () => {
           'flex-wrap': 'wrap',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should fallback to `wrap` for invalid options', () => {
       createTestComponent(`<div fxLayout='row warpped'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-wrap': 'wrap',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should fallback to `wrap` for invalid options', () => {
       createTestComponent(`<div fxLayout='row wrap-rev'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-wrap': 'wrap',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should have valid wrap with flex children', () => {
       createTestComponent(`<div fxLayout='row wrap'><div fxFlex></div></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-wrap': 'wrap',
         },
         styler,
+        true,
+        true,
       );
     });
   });
@@ -247,45 +345,57 @@ describe('layout directive', () => {
   describe('with inline options', () => {
     it('should recognize valid `inline` option', () => {
       createTestComponent(`<div fxLayout='row inline'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'inline-flex',
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should recognize `line` used with `wrap`', () => {
       createTestComponent(`<div fxLayout='row inline wrap'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'inline-flex',
           'flex-wrap': 'wrap',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should recognize `inline` used with `wrap`', () => {
       createTestComponent(`<div fxLayout='row wrap inline'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'inline-flex',
           'flex-wrap': 'wrap',
         },
         styler,
+        true,
+        true,
       );
     });
 
     it('should fallback to `wrap` for invalid options', () => {
       createTestComponent(`<div fxLayout='row inline wrap-rev'></div>`);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'inline-flex',
           'flex-wrap': 'wrap',
         },
         styler,
+        true,
+        true,
       );
     });
   });
@@ -294,13 +404,16 @@ describe('layout directive', () => {
     it('should ignore responsive changes when not configured', () => {
       createTestComponent(`<div fxLayout='column'></div>`);
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'flex',
           'flex-direction': 'column',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
     });
     it('should add responsive styles when configured', () => {
@@ -308,17 +421,21 @@ describe('layout directive', () => {
         `<div fxLayout fxLayout.md='column reverse-wrap'></div>`,
       );
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'flex',
           'flex-direction': 'row',
           'box-sizing': 'border-box',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           display: 'flex',
           'flex-direction': 'column',
@@ -326,39 +443,53 @@ describe('layout directive', () => {
           'flex-wrap': 'wrap-reverse',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('lg');
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-wrap': 'reverse-wrap',
         },
         styler,
+        true,
+        false,
       );
     });
     it('should update responsive styles when the active mediaQuery changes', () => {
       createTestComponent(`<div fxLayout fxLayout.md='column'></div>`);
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        true,
       );
       mediaController.activate('all');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -368,41 +499,65 @@ describe('layout directive', () => {
                [fxLayout.md]='direction'>
           </div>
        `);
-      expectNativeEl(fixture).toHaveStyle({ 'flex-direction': 'row' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { 'flex-direction': 'row' },
+        styler,
+        true,
+        true,
+      );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         { 'flex-direction': 'column' },
         styler,
+        true,
+        true,
       );
 
       fixture.componentInstance.direction = 'row';
-      expectNativeEl(fixture).toHaveStyle({ 'flex-direction': 'row' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { 'flex-direction': 'row' },
+        styler,
+        true,
+        true,
+      );
     });
     it('should fallback to default styles when the active mediaQuery change is not configured', () => {
       // tslint:disable-line:max-line-length
       createTestComponent(`<div fxLayout fxLayout.md='column'></div>`);
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        true,
       );
       mediaController.activate('lg');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -410,35 +565,47 @@ describe('layout directive', () => {
       // tslint:disable-line:max-line-length
       createTestComponent(`<div fxLayout.md='column'></div>`);
 
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        false,
       );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('lg');
-      expectNativeEl(fixture).not.toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        false,
       );
 
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        true,
       );
     });
 
@@ -448,35 +615,47 @@ describe('layout directive', () => {
         `<div fxLayout fxLayout.gt-sm='column' fxLayout.md='row'></div>`,
       );
 
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
 
       mediaController.activate('gt-sm');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        true,
       );
       mediaController.activate('md');
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'row',
         },
         styler,
+        true,
+        true,
       );
 
       // Should fallback to value for 'gt-sm'
       mediaController.activate('lg', true);
-      expectNativeEl(fixture).toHaveStyle(
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
         {
           'flex-direction': 'column',
         },
         styler,
+        true,
+        true,
       );
     });
   });
@@ -508,7 +687,13 @@ describe('layout directive', () => {
           <div fxFlexOffset="25"></div>
         </div>
       `);
-      expectNativeEl(fixture).toHaveStyle({ display: 'inline-flex' }, styler);
+      expectElementStyles(
+        nativeElementFromFixture(fixture),
+        { display: 'inline-flex' },
+        styler,
+        true,
+        true,
+      );
     });
   });
 });
