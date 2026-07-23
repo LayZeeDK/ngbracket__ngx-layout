@@ -1,11 +1,7 @@
-# This file is currently used by autoprefixer to adjust CSS to support the below specified browsers
-# For additional information regarding the format and rule options, please see:
-# https://github.com/browserslist/browserslist#queries
+# Angular 22 uses the web platform "widely available" Baseline to define
+# browser support. Angular 22.0.0 was released on 2026-06-03, so keep the
+# target date pinned for reproducible builds.
 #
-# For IE 9-11 support, please remove 'not' from the last line of the file and adjust as needed
-
-> 0.5%
-last 2 versions
-Firefox ESR
-not dead
-not IE 9-11
+# https://angular.dev/reference/versions#browser-support
+# https://github.com/browserslist/browserslist#baseline
+baseline widely available on 2026-06-03

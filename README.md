@@ -90,12 +90,9 @@ So we would like to say a BIG thank you to the following:
 
 ### Browser Support
 
-&nbsp;
-<a href="http://caniuse.com/#feat=flexbox" target="_blank">
-![caniuseflexbox](https://cloud.githubusercontent.com/assets/210413/21288118/917e3faa-c440-11e6-9b08-28aff590c7ae.png)
-</a>
-
-<br/>
+ngx-layout follows Angular's browser support policy. For Angular 22, this means
+the web platform "widely available" Baseline pinned to the Angular 22.0.0 release
+date, 2026-06-03: Chrome/Edge 119, Firefox 120, and Safari 17 or newer.
 
 ---
 
